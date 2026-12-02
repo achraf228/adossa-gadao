@@ -1,63 +1,269 @@
-import { useEffect, useState } from 'react'
-import { Controller, useFieldArray, useForm } from 'react-hook-form'
+import { useEffect, useRef, useState } from 'react'
+import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import PageHeader from '../../components/admin/PageHeader'
 import StatusBadge from '../../components/admin/StatusBadge'
 import Button from '../../components/common/Button'
 import FormInput from '../../components/common/FormInput'
 import ConfirmDialog from '../../components/common/ConfirmDialog'
+import Modal from '../../components/common/Modal'
+import PaginationControls from '../../components/common/PaginationControls'
 import { AsyncView } from '../../components/common/StateBlock'
 import PhotoUpload from '../../components/forms/PhotoUpload'
-import { createEdition, getEditions, saveEdition } from '../../services/adminService'
+import {
+  createEdition,
+  createProgramEvent,
+  deleteEdition,
+  deleteProgramEvent,
+  getEdition,
+  getEditions,
+  saveEdition,
+  updateProgramEvent,
+} from '../../services/adminService'
 import { useResource } from '../../hooks/useResource'
+import { applyApiValidationErrors } from '../../utils/formErrors'
 import { cn } from '../../utils/format'
 
 const POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+const DEFAULT_VALUES = {
+  year: '',
+  title: '',
+  theme: '',
+  description: '',
+  startDate: '',
+  endDate: '',
+  poster: null,
+  program: [],
+}
+
+function formValues(edition) {
+  return {
+    year: edition.year ?? '',
+    title: edition.title ?? '',
+    theme: edition.theme ?? '',
+    description: edition.description ?? '',
+    startDate: edition.startDate ?? '',
+    endDate: edition.endDate ?? '',
+    poster: null,
+    program: (edition.program ?? []).map((day) => ({
+      id: day.id,
+      title: day.title ?? '',
+      description: day.description ?? '',
+      eventDate: day.eventDate ?? '',
+      events: day.events ?? [],
+    })),
+  }
+}
+
+function ProgramEventModal({ day, event, onClose, onSaved }) {
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    defaultValues: {
+      title: event?.title ?? '',
+      description: event?.description ?? '',
+      startsAt: event?.startsAt ?? '',
+      endsAt: event?.endsAt ?? '',
+      location: event?.location ?? '',
+    },
+  })
+
+  const submit = async (values) => {
+    const payload = { ...values }
+    if (event) payload.position = event.position
+    try {
+      if (event) await updateProgramEvent(event.id, payload)
+      else await createProgramEvent(day.id, payload)
+      toast.success(event ? 'Activité mise à jour' : 'Activité ajoutée')
+      await onSaved()
+      onClose()
+    } catch (error) {
+      applyApiValidationErrors(error, setError)
+      toast.error(error.message)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={event ? 'Modifier l’activité' : 'Ajouter une activité'} size="md">
+      <form onSubmit={handleSubmit(submit)} noValidate className="grid gap-4">
+        <p className="text-sm text-bark/70">Journée : {day.title}</p>
+        <FormInput label="Titre" error={errors.title?.message} {...register('title', { required: 'Le titre est requis.', maxLength: { value: 190, message: '190 caractères maximum.' } })} />
+        <FormInput as="textarea" label="Description" error={errors.description?.message} {...register('description', { maxLength: { value: 3000, message: '3 000 caractères maximum.' } })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormInput label="Début" type="time" error={errors.startsAt?.message} {...register('startsAt')} />
+          <FormInput label="Fin" type="time" error={errors.endsAt?.message} {...register('endsAt', {
+            validate: (value, values) => !value || !values.startsAt || value > values.startsAt || 'La fin doit être après le début.',
+          })} />
+        </div>
+        <FormInput label="Lieu" error={errors.location?.message} {...register('location', { maxLength: { value: 190, message: '190 caractères maximum.' } })} />
+        <div className="flex justify-end gap-3">
+          <Button variant="outlineDark" onClick={onClose}>Annuler</Button>
+          <Button type="submit" loading={isSubmitting}>Enregistrer</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
 
 export default function Editions() {
-  const { data, setData, status, error, reload } = useResource(getEditions)
+  const [page, setPage] = useState(1)
+  const { data, setData, status, error, reload } = useResource(() => getEditions(page))
+  const initialLoad = useRef(true)
+  const selectionPage = useRef(1)
   const [selectedId, setSelectedId] = useState(null)
+  const [selectedEdition, setSelectedEdition] = useState(null)
+  const [creating, setCreating] = useState(false)
   const [confirm, setConfirm] = useState(null)
-  const selected = data?.find((e) => e.id === selectedId)
+  const [eventModal, setEventModal] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: DEFAULT_VALUES })
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'program', keyName: 'fieldId' })
+  const watchedDays = watch('program')
+  const watchedYear = watch('year')
+  const selected = creating
+    ? { id: null, year: watchedYear, status: 'draft', program: [] }
+    : selectedEdition
 
-  const { register, control, handleSubmit, reset, getValues, formState: { errors, isSubmitting, isDirty } } =
-    useForm({ defaultValues: { year: '', theme: '', startDate: '', endDate: '', status: 'draft', poster: null, posterName: '', program: [] } })
-  const { fields, append, remove, move } = useFieldArray({ control, name: 'program', keyName: 'fid' })
-
-  useEffect(() => { if (!selectedId && data?.length) setSelectedId(data[0].id) }, [data, selectedId])
   useEffect(() => {
-    if (selected) reset({ year: selected.year, theme: selected.theme, startDate: selected.startDate, endDate: selected.endDate, status: selected.status, poster: null, posterName: selected.posterName, program: selected.program })
-  }, [selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const persist = async (v, nextStatus, message) => {
-    const payload = {
-      ...selected, year: Number(v.year), theme: v.theme, startDate: v.startDate, endDate: v.endDate, status: nextStatus,
-      posterName: v.poster?.name || v.posterName,
-      program: v.program.map((p, i) => ({ id: p.id, label: `Jour ${i + 1}`, title: p.title })),
+    const loadedPage = Number(data?.meta?.current_page ?? 1)
+    if (loadedPage !== selectionPage.current) {
+      selectionPage.current = loadedPage
+      setSelectedId(data?.[0]?.id ?? null)
+      setSelectedEdition(null)
+      setCreating(false)
+      return
     }
-    try {
-      await saveEdition(payload)
-      setData((list) => list.map((e) => (e.id === payload.id ? payload : e)))
-      reset({ ...v, status: nextStatus, poster: null, posterName: payload.posterName, program: payload.program })
-      toast.success(message)
-    } catch (e) { toast.error(e.message) }
+    if (!creating && selectedId === null && data?.length) setSelectedId(data[0].id)
+  }, [creating, data, selectedId])
+
+  useEffect(() => {
+    if (initialLoad.current) {
+      initialLoad.current = false
+      return
+    }
+    reload()
+  }, [page, reload])
+
+  useEffect(() => {
+    if (creating || selectedId === null) return undefined
+    let active = true
+    setSelectedEdition(null)
+    getEdition(selectedId)
+      .then((edition) => {
+        if (!active) return
+        setSelectedEdition(edition)
+        reset(formValues(edition))
+      })
+      .catch((requestError) => toast.error(requestError.message))
+    return () => { active = false }
+  }, [creating, reset, selectedId])
+
+  const refreshSelected = async (id) => {
+    const editions = await getEditions(page)
+    setData(editions)
+    if (id !== null && id !== undefined) {
+      const edition = await getEdition(id)
+      setSelectedEdition(edition)
+      setSelectedId(edition.id)
+      setCreating(false)
+      reset(formValues(edition))
+    }
+    return editions
   }
 
-  const run = (nextStatus) => handleSubmit((v) => {
-    if (nextStatus === 'draft-keep') return persist(v, v.status, 'Édition enregistrée')
-    setConfirm({ nextStatus, v })
-  })()
-
-  const newEdition = async () => {
-    const year = Math.max(...data.map((e) => e.year), new Date().getFullYear()) + 1
-    try {
-      const created = await createEdition({ year, theme: '', startDate: '', endDate: '', status: 'draft', posterName: '', program: [] })
-      setData((l) => [created, ...l]); setSelectedId(created.id); toast.success(`Édition ${year} créée en brouillon`)
-    } catch (e) { toast.error(e.message) }
+  const startNewEdition = () => {
+    const nextYear = Math.max(...(data || []).map((edition) => Number(edition.year)), new Date().getFullYear()) + 1
+    setSelectedEdition(null)
+    setSelectedId(null)
+    setCreating(true)
+    reset({ ...DEFAULT_VALUES, year: nextYear })
   }
 
-  const confirmText = { published: ['Publier l’édition', 'Publier', 'Cette édition deviendra visible sur le site public. Continuer ?', false], archived: ['Archiver l’édition', 'Archiver', 'L’édition sera rangée dans les archives. Continuer ?', true] }[confirm?.nextStatus] || []
+  const persist = async (values, nextStatus, successMessage) => {
+    const payload = {
+      ...(selectedEdition || {}),
+      ...values,
+      year: Number(values.year),
+      status: nextStatus,
+      program: values.program.map((day) => ({ ...day })),
+    }
+
+    try {
+      let saved
+      if (creating) {
+        saved = await createEdition({ ...payload, status: 'draft' })
+        if (nextStatus !== 'draft') {
+          saved = await saveEdition({ ...saved, ...payload, id: saved.id, status: nextStatus })
+        }
+      } else {
+        saved = await saveEdition(payload)
+      }
+      const savedId = saved?.id ?? selectedId
+      setCreating(false)
+      if (savedId !== null && savedId !== undefined) {
+        await refreshSelected(savedId)
+      } else {
+        const editions = await getEditions(page)
+        setData(editions)
+        setSelectedId(null)
+        setSelectedEdition(null)
+        reset(DEFAULT_VALUES)
+      }
+      toast.success(successMessage)
+    } catch (requestError) {
+      applyApiValidationErrors(requestError, setError)
+      toast.error(requestError.message)
+    }
+  }
+
+  const submitDraft = handleSubmit((values) => (
+    persist(values, creating ? 'draft' : selectedEdition.status, 'Édition enregistrée')
+  ))
+
+  const confirmAction = async () => {
+    if (!confirm) return
+    setBusy(true)
+    try {
+      if (confirm.type === 'status') {
+        await persist(confirm.values, confirm.status, confirm.status === 'published' ? 'Édition publiée' : 'Édition archivée')
+      } else if (confirm.type === 'delete-edition') {
+        await deleteEdition(confirm.edition.id)
+        const editions = await getEditions(page)
+        setData(editions)
+        setSelectedEdition(null)
+        setSelectedId(editions[0]?.id ?? null)
+        toast.success('Édition supprimée')
+      } else if (confirm.type === 'delete-day') {
+        remove(confirm.index)
+        toast.info('Journée retirée du formulaire. Enregistrez l’édition pour appliquer la suppression.')
+      } else if (confirm.type === 'delete-event') {
+        await deleteProgramEvent(confirm.event.id)
+        await refreshSelected(confirm.editionId)
+        toast.success('Activité supprimée')
+      }
+    } catch (requestError) {
+      toast.error(requestError.message)
+    } finally {
+      setBusy(false)
+      setConfirm(null)
+    }
+  }
+
+  const addProgramDay = () => append({ id: null, title: '', description: '', eventDate: '', events: [] })
+  const reloadForEvents = () => refreshSelected(selectedEdition.id)
 
   return (
     <>
@@ -67,63 +273,159 @@ export default function Editions() {
           <aside aria-label="Liste des éditions">
             <h2 className="mb-3 text-2xl">Liste</h2>
             <ul className="grid gap-2">
-              {data?.map((e) => (
-                <li key={e.id}><button onClick={() => setSelectedId(e.id)} aria-current={e.id === selectedId} className={cn('flex w-full items-center justify-between border-l-4 bg-white px-4 py-3 text-left transition-colors hover:bg-gold/10', e.id === selectedId ? 'border-gold shadow-md' : 'border-transparent')}>
-                  <span className="font-display text-3xl">{e.year}</span><StatusBadge status={e.status} />
-                </button></li>
+              {data?.map((edition) => (
+                <li key={edition.id}>
+                  <button
+                    type="button"
+                    onClick={() => { setCreating(false); setSelectedId(edition.id) }}
+                    aria-current={edition.id === selectedId && !creating}
+                    className={cn('flex w-full items-center justify-between border-l-4 bg-white px-4 py-3 text-left transition-colors hover:bg-gold/10', edition.id === selectedId && !creating ? 'border-gold shadow-md' : 'border-transparent')}
+                  >
+                    <span className="font-display text-3xl">{edition.year}</span><StatusBadge status={edition.status} />
+                  </button>
+                </li>
               ))}
             </ul>
-            <Button className="mt-4 w-full" icon={Plus} onClick={newEdition}>Nouvelle édition</Button>
+            <Button className="mt-4 w-full" icon={Plus} onClick={startNewEdition}>Nouvelle édition</Button>
           </aside>
 
           {selected && (
-            <form onSubmit={(e) => e.preventDefault()} noValidate className="grid gap-5 bg-white p-5 sm:p-7">
-              <div className="flex items-center justify-between"><h2 className="text-3xl">Édition {selected.year}</h2><StatusBadge status={getValues('status')} /></div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormInput label="Année" type="number" error={errors.year?.message} {...register('year', { required: 'Indiquez l’année.', min: { value: 2000, message: 'Année invalide.' }, max: { value: 2100, message: 'Année invalide.' }, validate: (v) => !data.some((e) => e.id !== selectedId && e.year === Number(v)) || 'Cette année existe déjà.' })} />
-                <FormInput label="Statut" as="select" {...register('status')}><option value="draft">Brouillon</option><option value="published">Publiée</option><option value="archived">Archivée</option></FormInput>
+            <form onSubmit={(event) => event.preventDefault()} noValidate className="grid gap-5 bg-white p-5 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-3xl">{creating ? 'Nouvelle édition' : `Édition ${selected.year}`}</h2>
+                {!creating && <StatusBadge status={selected.status} />}
               </div>
-              <FormInput label="Thème" error={errors.theme?.message} {...register('theme', { required: 'Renseignez le thème de l’édition.' })} />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormInput label="Année" type="number" error={errors.year?.message} {...register('year', {
+                  required: 'Indiquez l’année.',
+                  valueAsNumber: true,
+                  min: { value: 2000, message: 'L’année doit être au moins 2000.' },
+                  max: { value: 2100, message: 'L’année doit être au plus 2100.' },
+                  validate: (value) => !data?.some((edition) => edition.id !== selectedId && Number(edition.year) === value) || 'Cette année existe déjà.',
+                })} />
+                <FormInput label="Titre" error={errors.title?.message} {...register('title', {
+                  required: 'Le titre est requis.',
+                  maxLength: { value: 190, message: '190 caractères maximum.' },
+                })} />
+              </div>
+              <FormInput label="Thème" error={errors.theme?.message} {...register('theme', { maxLength: { value: 255, message: '255 caractères maximum.' } })} />
+              <FormInput as="textarea" label="Description" error={errors.description?.message} {...register('description', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormInput label="Début" type="date" error={errors.startDate?.message} {...register('startDate')} />
-                <FormInput label="Fin" type="date" error={errors.endDate?.message} {...register('endDate', { validate: (v) => !v || !getValues('startDate') || v >= getValues('startDate') || 'La fin doit suivre le début.' })} />
+                <FormInput label="Fin" type="date" error={errors.endDate?.message} {...register('endDate', {
+                  validate: (value) => !value || !watch('startDate') || value >= watch('startDate') || 'La fin doit être égale ou postérieure au début.',
+                })} />
               </div>
 
-              <fieldset>
-                <legend className="mb-2 text-2xl">Programme</legend>
-                {fields.length === 0 && <p className="mb-3 bg-sand/50 px-3 py-4 text-center text-sm">Aucun jour pour l’instant. Ajoutez le premier jour du programme.</p>}
-                <ul className="grid gap-2">
-                  {fields.map((f, i) => (
-                    <li key={f.fid} className="flex items-start gap-2 border border-sand p-2">
-                      <span className="mt-2 w-14 shrink-0 text-sm font-bold">Jour {i + 1}</span>
-                      <FormInput className="flex-1" label={`Titre du jour ${i + 1}`} error={errors.program?.[i]?.title?.message} {...register(`program.${i}.title`, { required: 'Titre requis.' })} />
-                      <span className="mt-6 flex">
-                        <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Monter le jour ${i + 1}`} className="p-2 hover:bg-gold/20 disabled:opacity-30"><ArrowUp size={16} /></button>
-                        <button type="button" onClick={() => move(i, i + 1)} disabled={i === fields.length - 1} aria-label={`Descendre le jour ${i + 1}`} className="p-2 hover:bg-gold/20 disabled:opacity-30"><ArrowDown size={16} /></button>
-                        <button type="button" onClick={() => remove(i)} aria-label={`Supprimer le jour ${i + 1}`} className="p-2 text-wine hover:bg-wine/10"><Trash2 size={16} /></button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Button variant="outlineDark" size="sm" icon={Plus} className="mt-3" onClick={() => append({ id: `p-${Date.now()}`, title: '' })}>Ajouter un jour</Button>
-              </fieldset>
+              <section className="grid gap-3" aria-labelledby="program-title">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 id="program-title" className="text-2xl">Programme</h3>
+                  <Button variant="outlineDark" size="sm" icon={Plus} onClick={addProgramDay}>Ajouter une journée</Button>
+                </div>
+                {fields.length === 0 && <p className="bg-sand/50 px-3 py-4 text-center text-sm">Aucune journée au programme.</p>}
+                {fields.map((day, index) => {
+                  const dayValues = watchedDays?.[index] || day
+                  const events = dayValues.events || []
+                  return (
+                    <fieldset key={day.fieldId} className="grid gap-3 border border-sand p-4">
+                      <legend className="px-1 text-sm font-bold">Journée {index + 1}</legend>
+                      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                        <FormInput label="Titre de la journée" error={errors.program?.[index]?.title?.message} {...register(`program.${index}.title`, {
+                          required: 'Le titre de la journée est requis.',
+                          maxLength: { value: 190, message: '190 caractères maximum.' },
+                        })} />
+                        <div className="flex items-end gap-1">
+                          <button type="button" onClick={() => move(index, index - 1)} disabled={index === 0} aria-label={`Monter la journée ${index + 1}`} className="min-h-11 px-2 hover:bg-gold/20 disabled:opacity-30"><ArrowUp size={16} /></button>
+                          <button type="button" onClick={() => move(index, index + 1)} disabled={index === fields.length - 1} aria-label={`Descendre la journée ${index + 1}`} className="min-h-11 px-2 hover:bg-gold/20 disabled:opacity-30"><ArrowDown size={16} /></button>
+                          <button type="button" onClick={() => setConfirm({ type: 'delete-day', index, title: dayValues.title })} aria-label={`Supprimer la journée ${index + 1}`} className="min-h-11 px-2 text-wine hover:bg-wine/10"><Trash2 size={16} /></button>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <FormInput label="Date" type="date" error={errors.program?.[index]?.eventDate?.message} {...register(`program.${index}.eventDate`)} />
+                        <FormInput as="textarea" label="Description" error={errors.program?.[index]?.description?.message} {...register(`program.${index}.description`, { maxLength: { value: 3000, message: '3 000 caractères maximum.' } })} />
+                      </div>
+                      <div className="grid gap-2 border-t border-sand pt-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-bold">Activités</h4>
+                          <Button size="sm" variant="outlineDark" icon={Plus} disabled={!dayValues.id} onClick={() => setEventModal({ day: dayValues, event: null })}>Ajouter une activité</Button>
+                        </div>
+                        {!dayValues.id && <p className="text-xs text-bark/60">Enregistrez d’abord la journée pour pouvoir lui ajouter des activités.</p>}
+                        {events.map((event) => (
+                          <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 bg-cream px-3 py-2 text-sm">
+                            <span>{event.startsAt ? `${event.startsAt} · ` : ''}{event.title}</span>
+                            <span className="flex gap-1">
+                              <button type="button" aria-label={`Modifier ${event.title}`} onClick={() => setEventModal({ day: dayValues, event })} className="p-2 hover:bg-gold/20"><Pencil size={15} /></button>
+                              <button type="button" aria-label={`Supprimer ${event.title}`} onClick={() => setConfirm({ type: 'delete-event', event, editionId: selectedEdition.id })} className="p-2 text-wine hover:bg-wine/10"><Trash2 size={15} /></button>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )
+                })}
+                {errors.program?.message && <p role="alert" className="text-sm text-wine">{errors.program.message}</p>}
+              </section>
 
-              <Controller control={control} name="poster" render={({ field }) => (
-                <PhotoUpload label="Affiche officielle" types={POSTER_TYPES} maxMb={10} hint="JPG, PNG, WEBP ou PDF · 10 Mo max" value={field.value} onChange={field.onChange} />
-              )} />
-              {selected.posterName && <p className="-mt-3 text-xs text-bark/70">Affiche enregistrée : {selected.posterName}</p>}
+              <div>
+                <PhotoUpload
+                  label="Affiche officielle"
+                  types={POSTER_TYPES}
+                  maxMb={10}
+                  hint="JPG, PNG, WEBP ou PDF · 10 Mo max"
+                  value={watch('poster')}
+                  onChange={(file) => setValue('poster', file, { shouldDirty: true })}
+                  error={errors.poster?.message}
+                />
+                {!watch('poster') && selectedEdition?.posterUrl && (
+                  <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={selectedEdition.posterUrl} target="_blank" rel="noreferrer">Voir l’affiche actuelle</a></p>
+                )}
+              </div>
 
               <div className="flex flex-wrap gap-3 border-t border-sand pt-5">
-                <Button loading={isSubmitting} onClick={() => run('draft-keep')}>Enregistrer</Button>
-                <Button variant="dark" onClick={() => run('published')} disabled={selected.status === 'published'}>Publier</Button>
-                <Button variant="outlineDark" onClick={() => run('archived')} disabled={selected.status === 'archived'}>Archiver l’édition</Button>
+                <Button loading={isSubmitting} onClick={submitDraft}>Enregistrer</Button>
+                {!creating && selected.status !== 'published' && (
+                  <Button variant="dark" loading={isSubmitting} onClick={handleSubmit((values) => setConfirm({ type: 'status', status: 'published', values }))}>Publier</Button>
+                )}
+                {!creating && selected.status !== 'archived' && (
+                  <Button variant="outlineDark" loading={isSubmitting} onClick={handleSubmit((values) => setConfirm({ type: 'status', status: 'archived', values }))}>Archiver</Button>
+                )}
+                {!creating && selected.status === 'draft' && (
+                  <Button variant="danger" icon={Trash2} onClick={() => setConfirm({ type: 'delete-edition', edition: selectedEdition })}>Supprimer le brouillon</Button>
+                )}
               </div>
             </form>
           )}
         </div>
       </AsyncView>
-      <ConfirmDialog open={!!confirm} title={confirmText[0]} confirmLabel={confirmText[1]} message={confirmText[2]} danger={confirmText[3]}
-        onCancel={() => setConfirm(null)} onConfirm={async () => { await persist(confirm.v, confirm.nextStatus, confirm.nextStatus === 'published' ? 'Édition publiée' : 'Édition archivée'); setConfirm(null) }} />
+      <PaginationControls meta={data?.meta} onPageChange={(nextPage) => { setSelectedId(null); setSelectedEdition(null); setCreating(false); setPage(nextPage) }} />
+
+      <ConfirmDialog
+        open={!!confirm}
+        title={confirm?.type === 'delete-edition' ? 'Supprimer le brouillon' : confirm?.type === 'delete-day' ? 'Retirer la journée' : confirm?.type === 'delete-event' ? 'Supprimer l’activité' : confirm?.status === 'published' ? 'Publier l’édition' : 'Archiver l’édition'}
+        confirmLabel={confirm?.type?.startsWith('delete') ? 'Supprimer' : confirm?.type === 'status' ? (confirm.status === 'published' ? 'Publier' : 'Archiver') : 'Confirmer'}
+        danger={confirm?.type?.startsWith('delete') || confirm?.status === 'archived'}
+        loading={busy || isSubmitting}
+        message={
+          confirm?.type === 'delete-edition' ? 'Cette action est définitive. L’API n’autorise la suppression que pour un brouillon sans données liées.'
+            : confirm?.type === 'delete-day' ? `Retirer « ${confirm.title || 'cette journée'} » du programme ? La suppression sera appliquée à l’enregistrement.`
+              : confirm?.type === 'delete-event' ? `Supprimer l’activité « ${confirm.event?.title} » ? Cette action est définitive.`
+                : confirm?.status === 'published' ? 'Cette édition deviendra visible sur le site public. Continuer ?'
+                  : 'L’édition sera archivée et ne pourra plus être modifiée comme un brouillon. Continuer ?'
+        }
+        onCancel={() => setConfirm(null)}
+        onConfirm={confirmAction}
+      />
+      {eventModal && (
+        <ProgramEventModal
+          key={eventModal.event?.id ?? `new-${eventModal.day.id}`}
+          day={eventModal.day}
+          event={eventModal.event}
+          onClose={() => setEventModal(null)}
+          onSaved={reloadForEvents}
+        />
+      )}
     </>
   )
 }

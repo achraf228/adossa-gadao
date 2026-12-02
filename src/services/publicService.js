@@ -2,23 +2,101 @@ import { api, demo, IS_DEMO } from './api'
 import { ARCHIVE_MEDIA, CULTURE_GALLERY, PAST_COMMUNIQUES } from '../data/archives'
 import { DISCUSSIONS_DEMO, MEMORIES_DEMO } from '../data/community'
 
-/* Toutes les écritures renvoient { simulated: true } en mode démonstration :
-   l'interface doit alors indiquer que rien n'est enregistré sur un serveur. */
+/* Toutes les écritures renvoient { simulated: true } en mode démonstration. */
 const write = (method, url, payload, ms = 1100) =>
-  IS_DEMO ? demo({ simulated: true }, ms) : api[method](url, payload).then((r) => ({ ...r.data, simulated: false }))
-const read = (url, fallback, ms = 500) => (IS_DEMO ? demo(fallback, ms) : api.get(url).then((r) => r.data))
+  IS_DEMO ? demo({ simulated: true }, ms) : api[method](url, payload).then((response) => ({ ...response.data, simulated: false }))
 
-export const getArchiveMedia = () => read('/archives/media', ARCHIVE_MEDIA)
-export const getCommuniques = () => read('/archives/communiques', PAST_COMMUNIQUES)
-export const getCultureGallery = () => read('/culture/gallery', CULTURE_GALLERY, 300)
-export const getCandidates = () =>
-  read('/candidates', [1, 2, 3, 4].map((n) => ({ id: `c${n}`, name: `Candidate ${n}`, info: 'Présentation à venir', photo: null, tone: ['brown', 'gold', 'wine', 'bark'][n - 1] })))
-export const getDiscussions = () => read('/discussions', DISCUSSIONS_DEMO)
-export const getMemories = () => read('/memories', MEMORIES_DEMO)
+function unwrapList(response) {
+  let payload = response?.data ?? response
+  let meta
+  while (payload && typeof payload === 'object' && !Array.isArray(payload)
+    && Object.prototype.hasOwnProperty.call(payload, 'data')) {
+    if (payload.meta) meta = payload.meta
+    payload = payload.data
+  }
+  if (!Array.isArray(payload)) throw new Error('La réponse de l’API ne contient pas une liste valide.')
+  if (meta) Object.defineProperty(payload, 'meta', { value: meta, configurable: true })
+  return payload
+}
 
-export const subscribeNewsletter = (email) => write('post', '/newsletter', { email }, 900)
-export const submitCandidature = (formData) => write('post', '/candidatures', formData, 1400)
-export const submitContribution = (formData) => write('post', '/contributions', formData, 1300)
+const readList = (url, fallback, params, normalize = (item) => item) => {
+  if (IS_DEMO) return demo(fallback)
+  return api.get(url, { params }).then((response) => {
+    const items = unwrapList(response)
+    const normalized = items.map(normalize)
+    if (items.meta) Object.defineProperty(normalized, 'meta', { value: items.meta, configurable: true })
+    return normalized
+  })
+}
+
+function normalizeMedia(item) {
+  const isVideo = item.type === 'video'
+  return {
+    ...item,
+    type: item.type === 'document' ? 'document' : item.category === 'poster' ? 'poster' : isVideo ? 'video' : 'photo',
+    src: isVideo ? null : item.thumbnail_url ?? item.file_url,
+    videoSrc: isVideo ? item.file_url : null,
+    tone: 'brown',
+  }
+}
+
+export const getArchiveMedia = () => readList('/media', ARCHIVE_MEDIA, undefined, normalizeMedia)
+  .then((items) => items.filter((item) => item.type !== 'document'))
+export const getCommuniques = () => readList('/announcements', PAST_COMMUNIQUES, undefined, (item) => ({
+  ...item,
+  year: item.edition_year ?? item.year ?? '',
+  file: item.download_url ?? item.file ?? null,
+}))
+export const getCultureGallery = () => readList('/media', CULTURE_GALLERY, { category: 'culture' }, normalizeMedia)
+  .then((items) => items.filter((item) => item.type !== 'document'))
+export const getCandidates = () => readList('/candidates', [1, 2, 3, 4].map((n) => ({
+  id: `c${n}`, name: `Candidate ${n}`, info: 'Présentation à venir', photo: null, tone: ['brown', 'gold', 'wine', 'bark'][n - 1],
+})), undefined, (candidate) => ({
+  ...candidate,
+  name: candidate.full_name ?? candidate.name,
+  photo: candidate.photo_url ?? candidate.photo,
+  info: '',
+}))
+export const getDiscussions = () => readList('/discussions', DISCUSSIONS_DEMO, undefined, (discussion) => ({
+  ...discussion,
+  subject: discussion.title ?? discussion.subject,
+  author: discussion.author?.name ?? discussion.author ?? '',
+  date: discussion.created_at ?? discussion.date,
+  replies: discussion.replies ?? [],
+  repliesCount: discussion.replies_count ?? discussion.replies?.length ?? 0,
+}))
+export const getDiscussionReplies = (id) => {
+  if (IS_DEMO) return demo(DISCUSSIONS_DEMO.find((discussion) => discussion.id === id)?.replies ?? [])
+  return readList(`/discussions/${id}/replies`, [], undefined, (reply) => ({
+    ...reply,
+    author: reply.author?.name ?? reply.author ?? '',
+    date: reply.created_at ?? reply.date,
+    text: reply.content ?? reply.text,
+  }))
+}
+export const getMemories = () => readList('/memories', MEMORIES_DEMO, undefined, (memory) => ({
+  ...memory,
+  kind: memory.image_url ? 'photo' : 'quote',
+  text: memory.content ?? memory.text ?? '',
+  author: memory.author?.name ?? memory.author ?? '',
+  src: memory.image_url ?? memory.src ?? null,
+  tone: 'brown',
+}))
+
+export const subscribeNewsletter = (email) => write('post', '/newsletter/subscribe', { email }, 900)
+export const submitCandidature = (formData) => {
+  const payload = new FormData()
+  for (const [field, value] of formData.entries()) {
+    const name = field === 'name' ? 'full_name' : field === 'birthDate' ? 'birth_date' : field
+    payload.append(name, value)
+  }
+  return write('post', '/candidates', payload, 1400)
+}
+export const submitContribution = () => (
+  IS_DEMO
+    ? demo({ simulated: true }, 1300)
+    : Promise.reject(new Error('L’API actuelle ne fournit pas de route pour proposer un contenu culturel au comité.'))
+)
 export const shareMemory = (formData) => write('post', '/memories', formData, 1300)
-export const postReply = (discussionId, text) => write('post', `/discussions/${discussionId}/replies`, { text }, 600)
+export const postReply = (discussionId, text) => write('post', `/discussions/${discussionId}/replies`, { content: text }, 600)
 export const register = (payload) => write('post', '/auth/register', payload, 1200)

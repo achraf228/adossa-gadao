@@ -1,22 +1,83 @@
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import Modal from '../common/Modal'
 import FormInput from '../common/FormInput'
 import Button from '../common/Button'
-import { createNews } from '../../services/adminService'
+import PhotoUpload from '../forms/PhotoUpload'
+import { createNews, updateNews } from '../../services/adminService'
+import { applyApiValidationErrors } from '../../utils/formErrors'
 
-export default function NewsModal({ open, onClose, onCreated }) {
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({ defaultValues: { title: '', body: '' } })
-  const submit = async (v) => {
-    try { const item = await createNews(v); onCreated?.(item); toast.success('Actualité enregistrée en brouillon'); reset(); onClose() }
-    catch (e) { toast.error(e.message) }
+const DOCUMENT_TYPES = ['application/pdf']
+
+export default function NewsModal({ open, onClose, announcement = null, onSaved }) {
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    defaultValues: {
+      title: announcement?.title ?? '',
+      body: announcement?.body ?? '',
+      editionId: announcement?.edition_id ?? '',
+      status: announcement?.status ?? 'draft',
+      document: null,
+    },
+  })
+
+  const submit = async (values) => {
+    try {
+      const saved = announcement
+        ? await updateNews(announcement.id, values)
+        : await createNews(values)
+      onSaved?.(saved)
+      toast.success(announcement ? 'Actualité mise à jour' : 'Actualité créée')
+      reset()
+      onClose()
+    } catch (error) {
+      applyApiValidationErrors(error, setError)
+      toast.error(error.message)
+    }
   }
+
   return (
-    <Modal open={open} onClose={onClose} title="Nouvelle actualité">
+    <Modal open={open} onClose={onClose} title={announcement ? 'Modifier l’actualité' : 'Nouvelle actualité'} size="md">
       <form onSubmit={handleSubmit(submit)} noValidate className="grid gap-4">
-        <FormInput label="Titre" error={errors.title?.message} {...register('title', { required: 'Donnez un titre à l’actualité.', minLength: { value: 5, message: 'Au moins 5 caractères.' } })} />
-        <FormInput as="textarea" label="Contenu" error={errors.body?.message} {...register('body', { required: 'Rédigez le contenu.', minLength: { value: 20, message: 'Au moins 20 caractères.' } })} />
-        <div className="flex justify-end gap-3"><Button variant="outlineDark" onClick={onClose}>Annuler</Button><Button type="submit" loading={isSubmitting}>Enregistrer</Button></div>
+        <FormInput label="Titre" error={errors.title?.message} {...register('title', {
+          required: 'Le titre est requis.',
+          maxLength: { value: 190, message: '190 caractères maximum.' },
+        })} />
+        <FormInput as="textarea" label="Description" error={errors.body?.message} {...register('body', {
+          maxLength: { value: 5000, message: '5 000 caractères maximum.' },
+        })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormInput label="ID de l’édition (facultatif)" type="number" error={errors.editionId?.message} {...register('editionId', {
+            setValueAs: (value) => value === '' ? null : Number(value),
+            min: { value: 1, message: 'Identifiant invalide.' },
+          })} />
+          <FormInput as="select" label="Statut" error={errors.status?.message} {...register('status', { required: 'Le statut est requis.' })}>
+            <option value="draft">Brouillon</option>
+            <option value="published">Publiée</option>
+            <option value="archived">Archivée</option>
+          </FormInput>
+        </div>
+        <Controller control={control} name="document" render={({ field }) => (
+          <PhotoUpload
+            label="Document PDF (facultatif)"
+            types={DOCUMENT_TYPES}
+            maxMb={10}
+            value={field.value}
+            onChange={field.onChange}
+            error={errors.document?.message}
+          />
+        )} />
+        {announcement?.downloadUrl && !errors.document && <p className="text-xs text-bark/60">Un document est déjà associé. En choisir un nouveau le remplacera.</p>}
+        <div className="flex justify-end gap-3">
+          <Button variant="outlineDark" onClick={onClose}>Annuler</Button>
+          <Button type="submit" loading={isSubmitting}>Enregistrer</Button>
+        </div>
       </form>
     </Modal>
   )

@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Gauge, CalendarRange, UserCheck, FileText, Images, Mail, Users, Settings, X, ExternalLink } from 'lucide-react'
+import { Gauge, CalendarRange, UserCheck, FileText, Images, Mail, Users, Settings, MessageSquare, Quote, Send, Flag, X, ExternalLink } from 'lucide-react'
 import Logo from '../common/Logo'
 import { useLockBody } from '../../hooks/useLockBody'
 import { cn } from '../../utils/format'
@@ -13,6 +13,10 @@ export const ADMIN_NAV = [
   { to: '/admin/medias', label: 'Médias', icon: Images },
   { to: '/admin/messages', label: 'Messages', icon: Mail },
   { to: '/admin/membres', label: 'Membres', icon: Users },
+  { to: '/admin/discussions', label: 'Discussions', icon: MessageSquare },
+  { to: '/admin/souvenirs', label: 'Souvenirs', icon: Quote },
+  { to: '/admin/newsletter', label: 'Newsletter', icon: Send },
+  { to: '/admin/signalements', label: 'Signalements', icon: Flag },
   { to: '/admin/parametres', label: 'Paramètres', icon: Settings },
 ]
 

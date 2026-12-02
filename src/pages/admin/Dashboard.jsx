@@ -43,7 +43,7 @@ export default function Dashboard() {
             <StatCard label="Candidatures en attente" value={pendingNow ?? s.pending} icon={UserCheck} />
             <StatCard label="Messages non lus" value={s.unread ?? unread} icon={Mail} delay={0.08} />
             <StatCard label="Membres inscrits" value={s.members} icon={Users} delay={0.16} />
-            <StatCard label="Visites du mois" value={s.visits} icon={Eye} delay={0.24} />
+            <StatCard label={s.visits === null ? 'Visites (non suivies)' : 'Visites du mois'} value={s.visits} icon={Eye} delay={0.24} />
           </div>
         )}
       </AsyncView>
@@ -79,7 +79,7 @@ export default function Dashboard() {
 
       {dialog}
       <NewsModal open={newsOpen} onClose={() => setNewsOpen(false)} />
-      <ReplyModal message={reply} onClose={() => setReply(null)} />
+      <ReplyModal message={reply} onClose={() => setReply(null)} onSent={msgs.reload} />
     </>
   )
 }

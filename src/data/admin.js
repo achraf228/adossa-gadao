@@ -22,13 +22,26 @@ export const NEWS_DEMO = [
 ]
 
 export const SETTINGS_DEMO = {
-  committeeName: 'Comité d’organisation de la fête traditionnelle de la préfecture de Tchaoudjo',
-  email: 'adossagadao1@gmail.com',
-  phone: '',
-  address: '',
-  newsletterEnabled: true,
-  registrationsOpen: true,
-  maintenance: false,
+  site_name: '',
+  site_slogan: '',
+  site_about: '',
+  committee_name: 'Comité d’organisation de la fête traditionnelle de la préfecture de Tchaoudjo',
+  committee_email: 'adossagadao1@gmail.com',
+  committee_phone: '',
+  event_venue: '',
+  event_address: '',
+  event_access: '',
+  event_lodging: '',
+  social_facebook: '',
+  social_instagram: '',
+  social_youtube: '',
+  social_tiktok: '',
+  tem_aliya_kozoh_registrations_open: true,
+  tem_aliya_kozoh_registration_deadline: '',
+  tem_aliya_kozoh_show_date: '',
+  tem_aliya_kozoh_rules: '',
+  newsletter_enabled: true,
+  current_edition_id: null,
 }
 
 export const VISITS_DEMO = 1284

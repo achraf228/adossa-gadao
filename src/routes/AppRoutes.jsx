@@ -23,6 +23,10 @@ const Medias = page(() => import('../pages/admin/Medias'))
 const Messages = page(() => import('../pages/admin/Messages'))
 const Membres = page(() => import('../pages/admin/Membres'))
 const Parametres = page(() => import('../pages/admin/Parametres'))
+const Discussions = page(() => import('../pages/admin/Discussions'))
+const Souvenirs = page(() => import('../pages/admin/Souvenirs'))
+const Newsletter = page(() => import('../pages/admin/Newsletter'))
+const Signalements = page(() => import('../pages/admin/Signalements'))
 
 export default function AppRoutes() {
   return (
@@ -47,6 +51,10 @@ export default function AppRoutes() {
             <Route path="medias" element={<Medias />} />
             <Route path="messages" element={<Messages />} />
             <Route path="membres" element={<Membres />} />
+            <Route path="discussions" element={<Discussions />} />
+            <Route path="souvenirs" element={<Souvenirs />} />
+            <Route path="newsletter" element={<Newsletter />} />
+            <Route path="signalements" element={<Signalements />} />
             <Route path="parametres" element={<Parametres />} />
           </Route>
         </Route>

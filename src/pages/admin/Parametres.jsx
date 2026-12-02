@@ -4,10 +4,10 @@ import { toast } from 'sonner'
 import PageHeader from '../../components/admin/PageHeader'
 import Button from '../../components/common/Button'
 import FormInput from '../../components/common/FormInput'
-import DemoNotice from '../../components/common/DemoNotice'
 import { AsyncView } from '../../components/common/StateBlock'
 import { getSettings, saveSettings } from '../../services/adminService'
 import { useResource } from '../../hooks/useResource'
+import { applyApiValidationErrors } from '../../utils/formErrors'
 import { EMAIL_RE, PHONE_RE } from '../../utils/validators'
 import { cn } from '../../utils/format'
 
@@ -22,38 +22,107 @@ function Toggle({ label, hint, checked, onChange }) {
   )
 }
 
+const GROUPS = [
+  {
+    title: 'Site',
+    fields: [
+      { key: 'site_name', label: 'Nom du site', max: 255 },
+      { key: 'site_slogan', label: 'Slogan', max: 255 },
+      { key: 'site_about', label: 'Présentation', area: true, max: 10000 },
+    ],
+  },
+  {
+    title: 'Comité',
+    fields: [
+      { key: 'committee_name', label: 'Nom du comité', max: 255 },
+      { key: 'committee_email', label: 'E-mail de contact', type: 'email', max: 190 },
+      { key: 'committee_phone', label: 'Téléphone', type: 'tel', phone: true, max: 255 },
+    ],
+  },
+  {
+    title: 'Lieu de l’événement',
+    fields: [
+      { key: 'event_venue', label: 'Lieu', max: 255 },
+      { key: 'event_address', label: 'Adresse', area: true, max: 10000 },
+      { key: 'event_access', label: 'Accès', area: true, max: 10000 },
+      { key: 'event_lodging', label: 'Hébergement', area: true, max: 10000 },
+    ],
+  },
+  {
+    title: 'Réseaux sociaux',
+    fields: [
+      { key: 'social_facebook', label: 'Facebook', type: 'url', url: true, max: 255 },
+      { key: 'social_instagram', label: 'Instagram', type: 'url', url: true, max: 255 },
+      { key: 'social_youtube', label: 'YouTube', type: 'url', url: true, max: 255 },
+      { key: 'social_tiktok', label: 'TikTok', type: 'url', url: true, max: 255 },
+    ],
+  },
+  {
+    title: 'Tem Aliya Kozoh',
+    fields: [
+      { key: 'tem_aliya_kozoh_registration_deadline', label: 'Date limite des candidatures', type: 'date' },
+      { key: 'tem_aliya_kozoh_show_date', label: 'Date de la présentation', type: 'date' },
+      { key: 'tem_aliya_kozoh_rules', label: 'Règlement', area: true, max: 10000 },
+    ],
+  },
+]
+
+function settingRules(field) {
+  const rules = { maxLength: { value: field.max || 255, message: `${field.max || 255} caractères maximum.` } }
+  if (field.type === 'email') rules.validate = (value) => !value || EMAIL_RE.test(value) || 'Format d’e-mail invalide.'
+  if (field.phone) rules.validate = (value) => !value || PHONE_RE.test(value) || 'Format de téléphone invalide.'
+  if (field.url) rules.validate = (value) => {
+    if (!value) return true
+    try { return ['http:', 'https:'].includes(new URL(value).protocol) || 'Indiquez une URL http(s) valide.' }
+    catch { return 'Indiquez une URL http(s) valide.' }
+  }
+  if (field.type === 'date') rules.validate = (value) => !value || !Number.isNaN(Date.parse(value)) || 'Date invalide.'
+  return rules
+}
+
 export default function Parametres() {
   const { data, status, error, reload } = useResource(getSettings)
-  const { register, control, handleSubmit, reset, formState: { errors, isDirty, isSubmitting } } = useForm()
-  useEffect(() => { if (data) reset(data) }, [data, reset])
+  const { register, control, handleSubmit, reset, setError, formState: { errors, isDirty, isSubmitting } } = useForm({ defaultValues: { settings: {} } })
+  useEffect(() => { if (data) reset({ settings: data }) }, [data, reset])
 
-  const submit = async (v) => {
-    try { const saved = await saveSettings(v); reset(saved); toast.success('Paramètres enregistrés') } catch (e) { toast.error(e.message) }
+  const submit = async ({ settings }) => {
+    const payload = {
+      ...settings,
+      current_edition_id: settings.current_edition_id ? Number(settings.current_edition_id) : null,
+    }
+    try {
+      const saved = await saveSettings(payload)
+      reset({ settings: saved })
+      toast.success('Paramètres enregistrés')
+    } catch (requestError) {
+      const overrides = Object.fromEntries(Object.keys(settings).map((key) => [`settings.${key}`, `settings.${key}`]))
+      applyApiValidationErrors(requestError, setError, overrides)
+      toast.error(requestError.message)
+    }
   }
 
   return (
     <>
       <PageHeader title="Paramètres" />
-      <DemoNotice className="mb-5" />
       <AsyncView status={status} error={error} reload={reload}>
         <form onSubmit={handleSubmit(submit)} noValidate className="grid max-w-3xl gap-6">
-          <section className="grid gap-4 border-t-4 border-gold bg-white p-6" aria-labelledby="s1">
-            <h2 id="s1" className="text-2xl">Informations du comité</h2>
-            <FormInput label="Nom du comité" error={errors.committeeName?.message} {...register('committeeName', { required: 'Le nom du comité est requis.' })} />
-            <FormInput as="textarea" label="Adresse" className="[&_textarea]:min-h-20" hint="Facultatif" {...register('address')} />
+          {GROUPS.map((group) => (
+            <section key={group.title} className="grid gap-4 border-t-4 border-gold bg-white p-6 sm:grid-cols-2" aria-label={group.title}>
+              <h2 className="text-2xl sm:col-span-2">{group.title}</h2>
+              {group.fields.map((field) => {
+                const name = `settings.${field.key}`
+                const errorMessage = errors.settings?.[field.key]?.message
+                return <FormInput key={field.key} as={field.area ? 'textarea' : 'input'} label={field.label} type={field.type || 'text'} error={errorMessage} className={field.area ? 'sm:col-span-2' : undefined} {...register(name, settingRules(field))} />
+              })}
+            </section>
+          ))}
+          <section className="border-t-4 border-gold bg-white p-6" aria-label="Candidatures et newsletter">
+            <h2 className="mb-2 text-2xl">Candidatures et newsletter</h2>
+            <Controller control={control} name="settings.tem_aliya_kozoh_registrations_open" render={({ field }) => <Toggle label="Candidatures Tem Aliya Kozoh ouvertes" hint="Autoriser l’envoi de nouvelles candidatures." checked={!!field.value} onChange={field.onChange} />} />
+            <Controller control={control} name="settings.newsletter_enabled" render={({ field }) => <Toggle label="Lettre d’information" hint="Afficher le formulaire d’inscription sur le site." checked={!!field.value} onChange={field.onChange} />} />
+            <FormInput label="ID de l’édition courante" type="number" error={errors.settings?.current_edition_id?.message} {...register('settings.current_edition_id', { validate: (value) => !value || (Number.isInteger(Number(value)) && Number(value) >= 1) || 'Indiquez un identifiant positif.' })} />
           </section>
-          <section className="grid gap-4 border-t-4 border-gold bg-white p-6 sm:grid-cols-2" aria-labelledby="s2">
-            <h2 id="s2" className="text-2xl sm:col-span-2">Coordonnées</h2>
-            <FormInput label="E-mail de contact" type="email" error={errors.email?.message} {...register('email', { required: 'L’e-mail est requis.', pattern: { value: EMAIL_RE, message: 'Format invalide.' } })} />
-            <FormInput label="Téléphone" type="tel" hint="Facultatif" error={errors.phone?.message} {...register('phone', { validate: (v) => !v || PHONE_RE.test(v) || 'Numéro invalide.' })} />
-          </section>
-          <section className="border-t-4 border-gold bg-white p-6" aria-labelledby="s3">
-            <h2 id="s3" className="mb-2 text-2xl">Paramètres généraux</h2>
-            {[['newsletterEnabled', 'Lettre d’information', 'Afficher le formulaire d’inscription sur le site.'], ['registrationsOpen', 'Candidatures Tem Aliya Kozoh ouvertes', 'Autoriser l’envoi de nouvelles candidatures.'], ['maintenance', 'Mode maintenance', 'Masquer le site public aux visiteurs.']].map(([name, label, hint]) => (
-              <Controller key={name} control={control} name={name} render={({ field }) => <Toggle label={label} hint={hint} checked={!!field.value} onChange={field.onChange} />} />
-            ))}
-          </section>
-          <div className="flex gap-3"><Button type="submit" loading={isSubmitting} disabled={!isDirty}>Enregistrer</Button><Button variant="outlineDark" disabled={!isDirty} onClick={() => reset(data)}>Annuler les modifications</Button></div>
+          <div className="flex gap-3"><Button type="submit" loading={isSubmitting} disabled={!isDirty}>Enregistrer</Button><Button variant="outlineDark" disabled={!isDirty} onClick={() => reset({ settings: data })}>Annuler les modifications</Button></div>
         </form>
       </AsyncView>
     </>

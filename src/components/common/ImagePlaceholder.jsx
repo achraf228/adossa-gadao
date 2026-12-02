@@ -9,7 +9,7 @@ const TONES = {
   wine: 'bg-wine text-sand',
   sand: 'bg-sand text-brown',
 }
-const ICONS = { photo: ImageIcon, video: Play, poster: FileText }
+const ICONS = { photo: ImageIcon, video: Play, poster: FileText, document: FileText }
 
 /** Affiche `src` si fourni, sinon un emplacement clairement identifié « à fournir ». */
 export default function ImagePlaceholder({ src, alt = '', label = 'Photo à fournir', tone = 'brown', kind = 'photo', className, imgClassName, showLabel = true }) {

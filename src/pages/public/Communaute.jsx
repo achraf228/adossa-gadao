@@ -14,7 +14,7 @@ import { AsyncView, EmptyState } from '../../components/common/StateBlock'
 import Reveal from '../../components/animations/Reveal'
 import LoginForm from '../../components/forms/LoginForm'
 import ContributionForm from '../../components/forms/ContributionForm'
-import { getDiscussions, getMemories, postReply } from '../../services/publicService'
+import { getDiscussionReplies, getDiscussions, getMemories, postReply } from '../../services/publicService'
 import { useResource } from '../../hooks/useResource'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { formatDate } from '../../utils/format'
@@ -54,9 +54,29 @@ export default function Communaute() {
   const memories = useResource(getMemories)
   const [openId, setOpenId] = useState(null)
   const [share, setShare] = useState(false)
-  const open = discussions.data?.find((d) => d.id === openId)
+  const [repliesByThread, setRepliesByThread] = useState({})
+  const [loadingThread, setLoadingThread] = useState(null)
+  const openDiscussion = discussions.data?.find((d) => d.id === openId)
+  const open = openDiscussion && { ...openDiscussion, replies: repliesByThread[openId] ?? openDiscussion.replies ?? [] }
 
-  const addReply = (id, reply) => discussions.setData((list) => list.map((d) => (d.id === id ? { ...d, replies: [...d.replies, reply] } : d)))
+  const openThread = async (discussion) => {
+    setOpenId(discussion.id)
+    if (repliesByThread[discussion.id]) return
+    setLoadingThread(discussion.id)
+    try {
+      const replies = await getDiscussionReplies(discussion.id)
+      setRepliesByThread((current) => ({ ...current, [discussion.id]: replies }))
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setLoadingThread((current) => current === discussion.id ? null : current)
+    }
+  }
+
+  const addReply = (id, reply) => {
+    setRepliesByThread((current) => ({ ...current, [id]: [...(current[id] || []), reply] }))
+    discussions.setData((list) => list.map((discussion) => discussion.id === id ? { ...discussion, repliesCount: (discussion.repliesCount || 0) + 1 } : discussion))
+  }
 
   return (
     <>
@@ -71,9 +91,9 @@ export default function Communaute() {
                 {discussions.data?.map((d, i) => (
                   <Reveal as="li" key={d.id} delay={i * 0.07}>
                     <Card hover className="block">
-                      <button onClick={() => setOpenId(d.id)} className="flex w-full items-start justify-between gap-4 p-5 text-left">
+                      <button onClick={() => openThread(d)} className="flex w-full items-start justify-between gap-4 p-5 text-left">
                         <span><span className="block font-bold">{d.subject}</span><span className="mt-1 block text-sm text-bark/65">{d.author} · {formatDate(d.date)}</span></span>
-                        <span className="flex shrink-0 items-center gap-1.5 bg-sand px-2.5 py-1 text-xs font-bold text-brown"><MessageSquare size={14} />{d.replies.length} réponse{d.replies.length > 1 ? 's' : ''}</span>
+                        <span className="flex shrink-0 items-center gap-1.5 bg-sand px-2.5 py-1 text-xs font-bold text-brown"><MessageSquare size={14} />{d.repliesCount ?? d.replies.length} réponse{(d.repliesCount ?? d.replies.length) > 1 ? 's' : ''}</span>
                       </button>
                     </Card>
                   </Reveal>
@@ -109,7 +129,7 @@ export default function Communaute() {
         </div>
       </section>
 
-      <Modal open={!!open} onClose={() => setOpenId(null)} title={open?.subject || ''} size="lg">{open && <Thread thread={open} onReply={addReply} />}</Modal>
+      <Modal open={!!open} onClose={() => setOpenId(null)} title={open?.subject || ''} size="lg">{open && <>{loadingThread === open.id ? <p role="status" className="py-6 text-center text-sm">Chargement des réponses…</p> : <Thread thread={open} onReply={addReply} />}</>}</Modal>
       <Modal open={share} onClose={() => setShare(false)} title="Partager un souvenir" size="lg"><ContributionForm kind="memory" onDone={() => setShare(false)} /></Modal>
     </>
   )

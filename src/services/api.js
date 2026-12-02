@@ -35,6 +35,7 @@ api.interceptors.response.use(
       || (status ? `La requête a échoué (HTTP ${status}).` : 'Le serveur est injoignable. Réessayez dans un instant.')
     const error = new Error(message)
     error.status = status
+    error.errors = err.response?.data?.errors
     return Promise.reject(error)
   },
 )
