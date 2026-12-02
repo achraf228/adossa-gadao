@@ -29,6 +29,49 @@ const readList = (url, fallback, params, normalize = (item) => item) => {
   })
 }
 
+function unwrap(response) {
+  let payload = response?.data ?? response
+  while (payload && typeof payload === 'object' && !Array.isArray(payload)
+    && Object.prototype.hasOwnProperty.call(payload, 'data')
+    && (Object.prototype.hasOwnProperty.call(payload, 'success')
+      || Object.prototype.hasOwnProperty.call(payload, 'message'))) {
+    payload = payload.data
+  }
+  return payload
+}
+
+function normalizeEdition(edition) {
+  return {
+    ...edition,
+    startDate: edition.start_date ?? edition.startDate ?? '',
+    endDate: edition.end_date ?? edition.endDate ?? '',
+    posterUrl: edition.poster_url ?? edition.posterUrl ?? null,
+    posterIsDocument: edition.poster_is_document ?? edition.posterIsDocument ?? false,
+    officialAnnouncementUrl: edition.official_announcement_url ?? edition.officialAnnouncementUrl ?? null,
+    accessTransport: edition.access_transport ?? edition.accessTransport ?? '',
+    program: (edition.program ?? []).map((day) => ({
+      ...day,
+      eventDate: day.event_date ?? day.eventDate ?? '',
+      events: (day.events ?? []).map((event) => ({
+        ...event,
+        startsAt: event.starts_at ?? event.startsAt ?? '',
+        endsAt: event.ends_at ?? event.endsAt ?? '',
+      })),
+    })),
+  }
+}
+
+export const getCurrentEdition = async () => {
+  if (IS_DEMO) return null
+  try {
+    const response = await api.get('/editions/current')
+    return normalizeEdition(unwrap(response.data))
+  } catch (error) {
+    if (error.status === 404) return null
+    throw error
+  }
+}
+
 function normalizeMedia(item) {
   const isVideo = item.type === 'video'
   return {

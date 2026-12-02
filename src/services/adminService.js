@@ -135,6 +135,9 @@ function normalizeEdition(edition) {
     startDate: edition.start_date ?? edition.startDate ?? '',
     endDate: edition.end_date ?? edition.endDate ?? '',
     posterUrl: edition.poster_url ?? edition.posterUrl ?? null,
+    posterIsDocument: edition.poster_is_document ?? edition.posterIsDocument ?? false,
+    officialAnnouncementUrl: edition.official_announcement_url ?? edition.officialAnnouncementUrl ?? null,
+    accessTransport: edition.access_transport ?? edition.accessTransport ?? '',
     posterName: edition.poster_url ? 'Affiche enregistrée' : (edition.posterName || ''),
     program: (edition.program ?? []).map((day) => ({
       ...day,
@@ -217,6 +220,11 @@ function serializeEdition(edition) {
     title: edition.title,
     theme: edition.theme || null,
     description: edition.description || null,
+    venue: edition.venue || null,
+    access_transport: edition.accessTransport || null,
+    accommodation: edition.accommodation || null,
+    organization: edition.organization || null,
+    contact: edition.contact || null,
     start_date: edition.startDate || null,
     end_date: edition.endDate || null,
     program_days: (edition.program || []).map((day) => ({
@@ -241,16 +249,19 @@ function editionFormData(edition, method) {
           }
         }
       })
-    } else if (value !== null && value !== undefined) {
-      formData.append(key, String(value))
+    } else if (value !== undefined) {
+      formData.append(key, value === null ? '' : String(value))
     }
   }
-  formData.append('official_poster', edition.poster)
+  if (edition.poster instanceof File) formData.append('official_poster', edition.poster)
+  if (edition.officialAnnouncementFile instanceof File) {
+    formData.append('official_announcement_file', edition.officialAnnouncementFile)
+  }
   return formData
 }
 
 function editionRequest(edition, method, url) {
-  if (edition.poster instanceof File) {
+  if (edition.poster instanceof File || edition.officialAnnouncementFile instanceof File) {
     return api.post(url, editionFormData(edition, method)).then((response) => normalizeEdition(unwrap(response.data)))
   }
   return api[method](url, serializeEdition(edition)).then((response) => normalizeEdition(unwrap(response.data)))

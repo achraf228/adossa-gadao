@@ -33,7 +33,13 @@ const DEFAULT_VALUES = {
   description: '',
   startDate: '',
   endDate: '',
+  venue: '',
+  accessTransport: '',
+  accommodation: '',
+  organization: '',
+  contact: '',
   poster: null,
+  officialAnnouncementFile: null,
   program: [],
 }
 
@@ -45,7 +51,13 @@ function formValues(edition) {
     description: edition.description ?? '',
     startDate: edition.startDate ?? '',
     endDate: edition.endDate ?? '',
+    venue: edition.venue ?? '',
+    accessTransport: edition.accessTransport ?? '',
+    accommodation: edition.accommodation ?? '',
+    organization: edition.organization ?? '',
+    contact: edition.contact ?? '',
     poster: null,
+    officialAnnouncementFile: null,
     program: (edition.program ?? []).map((day) => ({
       id: day.id,
       title: day.title ?? '',
@@ -319,6 +331,15 @@ export default function Editions() {
                 })} />
               </div>
 
+              <section className="grid gap-4 border-t border-sand pt-5" aria-labelledby="edition-details-title">
+                <h3 id="edition-details-title" className="text-2xl">Informations publiques</h3>
+                <FormInput as="textarea" label="Lieu" error={errors.venue?.message} {...register('venue', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+                <FormInput as="textarea" label="Accès et transport" error={errors.accessTransport?.message} {...register('accessTransport', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+                <FormInput as="textarea" label="Hébergement" error={errors.accommodation?.message} {...register('accommodation', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+                <FormInput as="textarea" label="Organisation" error={errors.organization?.message} {...register('organization', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+                <FormInput as="textarea" label="Contact" hint="Téléphone, e-mail ou autres coordonnées." error={errors.contact?.message} {...register('contact', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
+              </section>
+
               <section className="grid gap-3" aria-labelledby="program-title">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 id="program-title" className="text-2xl">Programme</h3>
@@ -379,7 +400,26 @@ export default function Editions() {
                   error={errors.poster?.message}
                 />
                 {!watch('poster') && selectedEdition?.posterUrl && (
-                  <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={selectedEdition.posterUrl} target="_blank" rel="noreferrer">Voir l’affiche actuelle</a></p>
+                  selectedEdition.status === 'draft'
+                    ? <p className="mt-2 text-sm text-bark/60">Affiche enregistrée; elle sera accessible au public après publication.</p>
+                    : <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={`${selectedEdition.posterUrl}?download=1`} target="_blank" rel="noreferrer">Télécharger l’affiche actuelle</a></p>
+                )}
+              </div>
+
+              <div>
+                <PhotoUpload
+                  label="Communiqué officiel (PDF)"
+                  types={['application/pdf']}
+                  maxMb={10}
+                  hint="PDF · 10 Mo max"
+                  value={watch('officialAnnouncementFile')}
+                  onChange={(file) => setValue('officialAnnouncementFile', file, { shouldDirty: true })}
+                  error={errors.officialAnnouncementFile?.message}
+                />
+                {!watch('officialAnnouncementFile') && selectedEdition?.officialAnnouncementUrl && (
+                  selectedEdition.status === 'draft'
+                    ? <p className="mt-2 text-sm text-bark/60">Communiqué enregistré; il sera accessible au public après publication.</p>
+                    : <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={`${selectedEdition.officialAnnouncementUrl}?download=1`} target="_blank" rel="noreferrer">Télécharger le communiqué actuel</a></p>
                 )}
               </div>
 
