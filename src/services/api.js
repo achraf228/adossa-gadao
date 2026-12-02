@@ -20,12 +20,21 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (r) => r,
   (err) => {
-    if (err.response?.status === 401) {
+    const status = err.response?.status
+    if (status === 401) {
       clearAuthSession()
       window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT))
     }
-    const error = new Error(err.response?.data?.message || 'Le serveur est injoignable. Réessayez dans un instant.')
-    error.status = err.response?.status
+    const statusMessages = {
+      403: 'Accès refusé : vous n’avez pas les autorisations nécessaires.',
+      404: 'La ressource demandée est introuvable.',
+      500: 'Le serveur a rencontré une erreur. Réessayez dans un instant.',
+    }
+    const message = err.response?.data?.message
+      || statusMessages[status]
+      || (status ? `La requête a échoué (HTTP ${status}).` : 'Le serveur est injoignable. Réessayez dans un instant.')
+    const error = new Error(message)
+    error.status = status
     return Promise.reject(error)
   },
 )

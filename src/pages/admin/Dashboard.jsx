@@ -27,7 +27,7 @@ export default function Dashboard() {
   const pending = (cands.data || []).filter((c) => c.status === 'pending')
   const unread = (msgs.data || []).filter((m) => !m.read).length
   const s = stats.data
-  const pendingNow = cands.data ? pending.length : s?.pending
+  const pendingNow = s?.pending ?? pending.length
 
   return (
     <>
@@ -41,7 +41,7 @@ export default function Dashboard() {
         {s && (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Candidatures en attente" value={pendingNow ?? s.pending} icon={UserCheck} />
-            <StatCard label="Messages non lus" value={msgs.data ? unread : s.unread} icon={Mail} delay={0.08} />
+            <StatCard label="Messages non lus" value={s.unread ?? unread} icon={Mail} delay={0.08} />
             <StatCard label="Membres inscrits" value={s.members} icon={Users} delay={0.16} />
             <StatCard label="Visites du mois" value={s.visits} icon={Eye} delay={0.24} />
           </div>
