@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import PublicLayout from '../layouts/PublicLayout'
 import AdminLayout from '../layouts/AdminLayout'
+import ProtectedRoute from './ProtectedRoute'
 import { Loader } from '../components/common/StateBlock'
 
 const page = (loader) => lazy(loader)
@@ -37,15 +38,17 @@ export default function AppRoutes() {
           <Route path="connexion" element={<Login />} />
           <Route path="inscription" element={<Register />} />
         </Route>
-        <Route path="admin" element={<AdminLayout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="editions" element={<Editions />} />
-          <Route path="candidatures" element={<Candidatures />} />
-          <Route path="contenus" element={<Contenus />} />
-          <Route path="medias" element={<Medias />} />
-          <Route path="messages" element={<Messages />} />
-          <Route path="membres" element={<Membres />} />
-          <Route path="parametres" element={<Parametres />} />
+        <Route element={<ProtectedRoute requireAdmin />}>
+          <Route path="admin" element={<AdminLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="editions" element={<Editions />} />
+            <Route path="candidatures" element={<Candidatures />} />
+            <Route path="contenus" element={<Contenus />} />
+            <Route path="medias" element={<Medias />} />
+            <Route path="messages" element={<Messages />} />
+            <Route path="membres" element={<Membres />} />
+            <Route path="parametres" element={<Parametres />} />
+          </Route>
         </Route>
         <Route element={<PublicLayout />}><Route path="*" element={<NotFound />} /></Route>
       </Routes>

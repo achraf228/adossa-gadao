@@ -21,5 +21,4 @@ export const submitCandidature = (formData) => write('post', '/candidatures', fo
 export const submitContribution = (formData) => write('post', '/contributions', formData, 1300)
 export const shareMemory = (formData) => write('post', '/memories', formData, 1300)
 export const postReply = (discussionId, text) => write('post', `/discussions/${discussionId}/replies`, { text }, 600)
-export const login = (credentials) => write('post', '/auth/login', credentials, 1000)
 export const register = (payload) => write('post', '/auth/register', payload, 1200)
