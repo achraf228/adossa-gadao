@@ -9,7 +9,7 @@ import FormInput from '../../components/common/FormInput'
 import ConfirmDialog from '../../components/common/ConfirmDialog'
 import Modal from '../../components/common/Modal'
 import PaginationControls from '../../components/common/PaginationControls'
-import { AsyncView } from '../../components/common/StateBlock'
+import { AsyncView, EmptyState } from '../../components/common/StateBlock'
 import PhotoUpload from '../../components/forms/PhotoUpload'
 import {
   createEdition,
@@ -279,10 +279,21 @@ export default function Editions() {
 
   return (
     <>
-      <PageHeader title="Éditions" />
-      <AsyncView status={status} error={error} reload={reload}>
-        <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
-          <aside aria-label="Liste des éditions">
+      <PageHeader title="Éditions">
+        <Button icon={Plus} onClick={startNewEdition}>Nouvelle édition</Button>
+      </PageHeader>
+      <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
+          <aside aria-label="Liste des éditions" className={status !== 'success' ? 'lg:col-span-2' : ''}>
+            <AsyncView
+              status={status}
+              error={error}
+              reload={reload}
+              empty={<EmptyState
+                title="Aucune édition pour le moment"
+                text="Créez une édition pour commencer à gérer son programme et ses informations."
+                action={<Button icon={Plus} onClick={startNewEdition}>Créer la première édition</Button>}
+              />}
+            >
             <h2 className="mb-3 text-2xl">Liste</h2>
             <ul className="grid gap-2">
               {data?.map((edition) => (
@@ -298,7 +309,7 @@ export default function Editions() {
                 </li>
               ))}
             </ul>
-            <Button className="mt-4 w-full" icon={Plus} onClick={startNewEdition}>Nouvelle édition</Button>
+            </AsyncView>
           </aside>
 
           {selected && (
@@ -311,10 +322,13 @@ export default function Editions() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormInput label="Année" type="number" error={errors.year?.message} {...register('year', {
                   required: 'Indiquez l’année.',
-                  valueAsNumber: true,
+                  setValueAs: (value) => value === '' ? undefined : Number(value),
                   min: { value: 2000, message: 'L’année doit être au moins 2000.' },
                   max: { value: 2100, message: 'L’année doit être au plus 2100.' },
-                  validate: (value) => !data?.some((edition) => edition.id !== selectedId && Number(edition.year) === value) || 'Cette année existe déjà.',
+                  validate: {
+                    integer: (value) => Number.isInteger(value) || 'Indiquez une année valide.',
+                    unique: (value) => !data?.some((edition) => edition.id !== selectedId && Number(edition.year) === value) || 'Cette année existe déjà.',
+                  },
                 })} />
                 <FormInput label="Titre" error={errors.title?.message} {...register('title', {
                   required: 'Le titre est requis.',
@@ -437,8 +451,7 @@ export default function Editions() {
               </div>
             </form>
           )}
-        </div>
-      </AsyncView>
+      </div>
       <PaginationControls meta={data?.meta} onPageChange={(nextPage) => { setSelectedId(null); setSelectedEdition(null); setCreating(false); setPage(nextPage) }} />
 
       <ConfirmDialog
