@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { usePageTitle } from '../../hooks/usePageTitle'
 
 export default function Login() {
-  usePageTitle('Connexion')
+  usePageTitle('Connexion', null, { noindex: true })
   return (
     <section className="bg-brown py-14 sm:py-20">
       <div className="container-x max-w-md">

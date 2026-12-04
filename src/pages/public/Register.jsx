@@ -2,7 +2,7 @@ import RegisterForm from '../../components/forms/RegisterForm'
 import { usePageTitle } from '../../hooks/usePageTitle'
 
 export default function Register() {
-  usePageTitle('Inscription')
+  usePageTitle('Inscription', null, { noindex: true })
   return (
     <section className="bg-brown py-14 sm:py-20">
       <div className="container-x max-w-md">

@@ -12,7 +12,7 @@ export default function AdminLayout() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   const current = ADMIN_NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))
-  usePageTitle(`Admin · ${current?.label || ''}`)
+  usePageTitle(`Admin · ${current?.label || ''}`, null, { noindex: true })
 
   const handleLogout = async () => {
     try {
