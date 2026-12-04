@@ -66,7 +66,12 @@ export default function Archives() {
             <DataTable dark caption="Communiqués officiels passés" rows={docs.data || []}
               columns={[
                 { key: 'year', header: 'Édition', render: (d) => <span className="font-display text-2xl">{d.year}</span> },
-                { key: 'title', header: 'Document' },
+                { key: 'title', header: 'Document', render: (d) => (
+                  <span className="block">
+                    <span className="font-bold">{d.title}</span>
+                    {d.description && <span className="mt-1 block whitespace-pre-line text-sm opacity-80">{d.description}</span>}
+                  </span>
+                ) },
                 { key: 'action', header: 'Action', className: 'text-right', render: (d) => d.file
                   ? <Button size="sm" icon={Download} onClick={() => download(d)}>Télécharger</Button>
                   : <Button size="sm" variant="outlineDark" disabled icon={Download} title="Fichier non disponible">Bientôt disponible</Button> },

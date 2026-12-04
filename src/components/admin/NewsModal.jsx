@@ -22,7 +22,8 @@ export default function NewsModal({ open, onClose, announcement = null, onSaved 
       title: announcement?.title ?? '',
       body: announcement?.body ?? '',
       editionId: announcement?.edition_id ?? '',
-      status: announcement?.status ?? 'draft',
+      // Une nouvelle actualité est publiée par défaut : en brouillon, elle reste invisible sur le site.
+      status: announcement?.status ?? 'published',
       document: null,
     },
   })
@@ -33,7 +34,11 @@ export default function NewsModal({ open, onClose, announcement = null, onSaved 
         ? await updateNews(announcement.id, values)
         : await createNews(values)
       onSaved?.(saved)
-      toast.success(announcement ? 'Actualité mise à jour' : 'Actualité créée')
+      if (values.status === 'published') {
+        toast.success(announcement ? 'Actualité mise à jour et visible sur le site' : 'Actualité publiée sur le site')
+      } else {
+        toast.warning(`Actualité enregistrée en ${values.status === 'archived' ? 'archive' : 'brouillon'} : elle n’apparaît pas sur le site public.`)
+      }
       reset()
       onClose()
     } catch (error) {
@@ -57,7 +62,7 @@ export default function NewsModal({ open, onClose, announcement = null, onSaved 
             setValueAs: (value) => value === '' ? null : Number(value),
             min: { value: 1, message: 'Identifiant invalide.' },
           })} />
-          <FormInput as="select" label="Statut" error={errors.status?.message} {...register('status', { required: 'Le statut est requis.' })}>
+          <FormInput as="select" label="Statut" hint="Seul le statut « Publiée » affiche l’actualité sur le site." error={errors.status?.message} {...register('status', { required: 'Le statut est requis.' })}>
             <option value="draft">Brouillon</option>
             <option value="published">Publiée</option>
             <option value="archived">Archivée</option>

@@ -3,6 +3,7 @@ import { EDITIONS_DEMO } from '../data/editions'
 import { CANDIDATURES_DEMO, MESSAGES_DEMO, MEMBERS_DEMO, NEWS_DEMO, SETTINGS_DEMO, VISITS_DEMO } from '../data/admin'
 import { ARCHIVE_MEDIA } from '../data/archives'
 import { CULTURE_SECTIONS } from '../data/site'
+import { optimizeImage } from '../utils/image'
 
 /* Base en mémoire (mode démonstration) : les modifications persistent le temps de la session,
    pour que le tableau de bord et les autres pages restent cohérents. Rechargement = remise à zéro. */
@@ -183,7 +184,10 @@ function fileFormData(fields, fileField, file, method) {
   const formData = new FormData()
   if (method === 'put') formData.append('_method', 'PUT')
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined) formData.append(key, value === null ? '' : String(value))
+    if (value === undefined) continue
+    // Laravel refuse les chaînes "true" et "false" pour une règle boolean : il attend 1 ou 0.
+    if (typeof value === 'boolean') formData.append(key, value ? '1' : '0')
+    else formData.append(key, value === null ? '' : String(value))
   }
   if (file) formData.append(fileField, file)
   return formData
@@ -236,7 +240,7 @@ function serializeEdition(edition) {
   }
 }
 
-function editionFormData(edition, method) {
+async function editionFormData(edition, method) {
   const formData = new FormData()
   if (method === 'put') formData.append('_method', 'PUT')
   const payload = serializeEdition(edition)
@@ -253,16 +257,17 @@ function editionFormData(edition, method) {
       formData.append(key, value === null ? '' : String(value))
     }
   }
-  if (edition.poster instanceof File) formData.append('official_poster', edition.poster)
+  if (edition.poster instanceof File) formData.append('official_poster', await optimizeImage(edition.poster))
   if (edition.officialAnnouncementFile instanceof File) {
     formData.append('official_announcement_file', edition.officialAnnouncementFile)
   }
   return formData
 }
 
-function editionRequest(edition, method, url) {
+async function editionRequest(edition, method, url) {
   if (edition.poster instanceof File || edition.officialAnnouncementFile instanceof File) {
-    return api.post(url, editionFormData(edition, method)).then((response) => normalizeEdition(unwrap(response.data)))
+    const body = await editionFormData(edition, method)
+    return api.post(url, body).then((response) => normalizeEdition(unwrap(response.data)))
   }
   return api[method](url, serializeEdition(edition)).then((response) => normalizeEdition(unwrap(response.data)))
 }
@@ -476,19 +481,19 @@ export const getCultureText = (id) => (
     ? demo(db.culture.find((item) => item.id === id), 250)
     : api.get(`/admin/cultural-contents/${id}`).then((response) => normalizeCulturalContent(unwrap(response.data)))
 )
-export const createCultureText = (content) => {
+export const createCultureText = async (content) => {
   if (IS_DEMO) return create('culture', '/admin/cultural-contents', content)
   const { coverImage, ...fields } = content
   const request = coverImage instanceof File
-    ? api.post('/admin/cultural-contents', fileFormData(fields, 'cover_image', coverImage, 'post'))
+    ? api.post('/admin/cultural-contents', fileFormData(fields, 'cover_image', await optimizeImage(coverImage), 'post'))
     : api.post('/admin/cultural-contents', fields)
   return request.then((response) => normalizeCulturalContent(unwrap(response.data)))
 }
-export const updateCultureText = (id, content) => {
+export const updateCultureText = async (id, content) => {
   if (IS_DEMO) return update('culture', '/admin/cultural-contents', id, content)
   const { coverImage, ...fields } = content
   const request = coverImage instanceof File
-    ? api.post(`/admin/cultural-contents/${id}`, fileFormData(fields, 'cover_image', coverImage, 'put'))
+    ? api.post(`/admin/cultural-contents/${id}`, fileFormData(fields, 'cover_image', await optimizeImage(coverImage), 'put'))
     : api.put(`/admin/cultural-contents/${id}`, fields)
   return request.then((response) => normalizeCulturalContent(unwrap(response.data)))
 }
@@ -516,18 +521,20 @@ export const getMediaFile = (id, thumbnail = false) => (
   api.get(`/admin/media/${id}/${thumbnail ? 'thumbnail' : 'file'}`, { responseType: 'blob' })
     .then((response) => response.data)
 )
-export const addMedia = (media) => {
+export const addMedia = async (media) => {
   if (IS_DEMO) return create('media', '/admin/media', media)
   const fields = serializeMedia(media)
-  return api.post('/admin/media', fileFormData(fields, 'file', media.file, 'post'))
-    .then((response) => normalizeMedia(unwrap(response.data)))
+  const formData = fileFormData(fields, 'file', await optimizeImage(media.file), 'post')
+  // La miniature choisie dans le formulaire n'était pas envoyée à la création.
+  if (media.thumbnail instanceof File) formData.append('thumbnail', await optimizeImage(media.thumbnail))
+  return api.post('/admin/media', formData).then((response) => normalizeMedia(unwrap(response.data)))
 }
-export const updateMedia = (id, media) => {
+export const updateMedia = async (id, media) => {
   if (IS_DEMO) return update('media', '/admin/media', id, media)
   const fields = serializeMedia(media)
   if (media.file instanceof File || media.thumbnail instanceof File) {
-    const formData = fileFormData(fields, 'file', media.file, 'put')
-    if (media.thumbnail instanceof File) formData.append('thumbnail', media.thumbnail)
+    const formData = fileFormData(fields, 'file', await optimizeImage(media.file), 'put')
+    if (media.thumbnail instanceof File) formData.append('thumbnail', await optimizeImage(media.thumbnail))
     return api.post(`/admin/media/${id}`, formData).then((response) => normalizeMedia(unwrap(response.data)))
   }
   return api.put(`/admin/media/${id}`, fields).then((response) => normalizeMedia(unwrap(response.data)))

@@ -1,6 +1,7 @@
 import { api, demo, IS_DEMO } from './api'
 import { ARCHIVE_MEDIA, CULTURE_GALLERY, PAST_COMMUNIQUES } from '../data/archives'
 import { DISCUSSIONS_DEMO, MEMORIES_DEMO } from '../data/community'
+import { optimizeFormDataImages } from '../utils/image'
 
 /* Toutes les écritures renvoient { simulated: true } en mode démonstration. */
 const write = (method, url, payload, ms = 1100) =>
@@ -87,7 +88,8 @@ export const getArchiveMedia = () => readList('/media', ARCHIVE_MEDIA, undefined
   .then((items) => items.filter((item) => item.type !== 'document'))
 export const getCommuniques = () => readList('/announcements', PAST_COMMUNIQUES, undefined, (item) => ({
   ...item,
-  year: item.edition_year ?? item.year ?? '',
+  // Sans édition rattachée, on affiche l'année de publication.
+  year: item.edition_year ?? item.year ?? (item.published_at ? new Date(item.published_at).getFullYear() : ''),
   file: item.download_url ?? item.file ?? null,
 }))
 export const getCultureGallery = () => readList('/media', CULTURE_GALLERY, { category: 'culture' }, normalizeMedia)
@@ -127,19 +129,19 @@ export const getMemories = () => readList('/memories', MEMORIES_DEMO, undefined,
 }))
 
 export const subscribeNewsletter = (email) => write('post', '/newsletter/subscribe', { email }, 900)
-export const submitCandidature = (formData) => {
+export const submitCandidature = async (formData) => {
   const payload = new FormData()
   for (const [field, value] of formData.entries()) {
     const name = field === 'name' ? 'full_name' : field === 'birthDate' ? 'birth_date' : field
     payload.append(name, value)
   }
-  return write('post', '/candidates', payload, 1400)
+  return write('post', '/candidates', IS_DEMO ? payload : await optimizeFormDataImages(payload), 1400)
 }
 export const submitContribution = () => (
   IS_DEMO
     ? demo({ simulated: true }, 1300)
     : Promise.reject(new Error('L’API actuelle ne fournit pas de route pour proposer un contenu culturel au comité.'))
 )
-export const shareMemory = (formData) => write('post', '/memories', formData, 1300)
+export const shareMemory = async (formData) => write('post', '/memories', IS_DEMO ? formData : await optimizeFormDataImages(formData), 1300)
 export const postReply = (discussionId, text) => write('post', `/discussions/${discussionId}/replies`, { content: text }, 600)
 export const register = (payload) => write('post', '/auth/register', payload, 1200)

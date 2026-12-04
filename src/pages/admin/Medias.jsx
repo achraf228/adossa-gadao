@@ -25,7 +25,7 @@ const TABS = [['all', 'Tous'], ['photo', 'Photos'], ['video', 'Vidéos'], ['post
 const LABEL = { photo: 'Photo', video: 'Vidéo', poster: 'Affiche', document: 'Document' }
 const UPLOAD_TYPES = [...MEDIA_TYPES, 'application/pdf']
 const CATEGORIES = [['other', 'Autre'], ['ceremony', 'Cérémonie'], ['dance', 'Danse'], ['culture', 'Culture'], ['poster', 'Affiche'], ['announcement', 'Annonce']]
-const EMPTY_MEDIA = { title: '', description: '', category: 'other', year: '', editionId: '', isFeatured: false, status: 'draft', file: null, thumbnail: null }
+const EMPTY_MEDIA = { title: '', description: '', category: 'other', year: '', editionId: '', isFeatured: false, status: 'published', file: null, thumbnail: null }
 
 export default function Medias() {
   const [page, setPage] = useState(1)
@@ -143,6 +143,7 @@ export default function Medias() {
       else await addMedia(payload)
       setData(await getMedia(page))
       toast.success(isEditing ? 'Média modifié' : 'Média ajouté')
+      if (payload.status !== 'published') toast.warning('Ce média n’est pas publié : il n’apparaît pas dans les archives du site.')
       setEditing(null)
     } catch (requestError) {
       applyApiValidationErrors(requestError, setError)
@@ -222,7 +223,7 @@ export default function Medias() {
             <FormInput label="Année" type="number" error={errors.year?.message} {...register('year', { validate: (value) => !value || (Number(value) >= 1950 && Number(value) <= 2100) || 'L’année doit être comprise entre 1950 et 2100.' })} />
           </div>
           <FormInput label="ID de l’édition (facultatif)" type="number" error={errors.editionId?.message} {...register('editionId', { validate: (value) => !value || (Number.isInteger(Number(value)) && Number(value) > 0) || 'Indiquez un identifiant d’édition valide.' })} />
-          <FormInput as="select" label="Statut" error={errors.status?.message} {...register('status')}><option value="draft">Brouillon</option><option value="published">Publié</option><option value="archived">Archivé</option></FormInput>
+          <FormInput as="select" label="Statut" hint="Seul le statut « Publié » affiche le média dans les archives du site." error={errors.status?.message} {...register('status')}><option value="draft">Brouillon</option><option value="published">Publié</option><option value="archived">Archivé</option></FormInput>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...register('isFeatured')} />Mettre ce média en avant</label>
           <Controller control={control} name="file" rules={{ required: !isEditing ? 'Sélectionnez un fichier média.' : false }} render={({ field, fieldState }) => (
             <PhotoUpload label={isEditing ? 'Remplacer le fichier (facultatif)' : 'Fichier média'} types={UPLOAD_TYPES} maxMb={100} hint="JPG, PNG, WEBP, MP4, WEBM, PDF · 100 Mo maximum" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />)} />
