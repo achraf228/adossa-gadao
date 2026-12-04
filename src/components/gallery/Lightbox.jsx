@@ -13,7 +13,10 @@ const slide = {
 }
 
 function Media({ item }) {
-  if (item.type === 'video' && item.videoSrc) return <video key={item.videoSrc} src={item.videoSrc} controls autoPlay className="max-h-[70dvh] w-full bg-black" />
+  if (item.type === 'video' && item.videoSrc) return <video key={item.videoSrc} src={item.videoSrc} poster={item.src || undefined} controls autoPlay playsInline className="mx-auto max-h-[70dvh] w-full max-w-4xl bg-black" />
+  const shown = item.fullSrc || item.src
+  // Photo ou affiche : on montre l'image entière, à ses proportions, sans la recadrer.
+  if (shown) return <img src={shown} alt={item.title} className="mx-auto max-h-[70dvh] w-auto max-w-full object-contain" />
   const ratio = item.type === 'poster' ? 'aspect-[3/4] max-h-[70dvh]' : 'aspect-[4/3] max-h-[70dvh]'
   return (
     <div className={cn('mx-auto w-full', ratio, item.type === 'poster' ? 'max-w-md' : 'max-w-4xl')}>

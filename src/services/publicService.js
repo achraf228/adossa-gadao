@@ -78,7 +78,10 @@ function normalizeMedia(item) {
   return {
     ...item,
     type: item.type === 'document' ? 'document' : item.category === 'poster' ? 'poster' : isVideo ? 'video' : 'photo',
-    src: isVideo ? null : item.thumbnail_url ?? item.file_url,
+    // Grille : miniature légère (ou le fichier lui-même pour une image). Une vidéo n'a d'aperçu que si une miniature existe.
+    src: item.thumbnail_url ?? (isVideo ? null : item.file_url),
+    // Agrandissement : fichier d'origine, pas la miniature.
+    fullSrc: isVideo ? null : item.file_url,
     videoSrc: isVideo ? item.file_url : null,
     tone: 'brown',
   }

@@ -3,7 +3,7 @@ import { EDITIONS_DEMO } from '../data/editions'
 import { CANDIDATURES_DEMO, MESSAGES_DEMO, MEMBERS_DEMO, NEWS_DEMO, SETTINGS_DEMO, VISITS_DEMO } from '../data/admin'
 import { ARCHIVE_MEDIA } from '../data/archives'
 import { CULTURE_SECTIONS } from '../data/site'
-import { optimizeImage } from '../utils/image'
+import { optimizeImage, videoPoster } from '../utils/image'
 
 /* Base en mémoire (mode démonstration) : les modifications persistent le temps de la session,
    pour que le tableau de bord et les autres pages restent cohérents. Rechargement = remise à zéro. */
@@ -526,7 +526,8 @@ export const addMedia = async (media) => {
   const fields = serializeMedia(media)
   const formData = fileFormData(fields, 'file', await optimizeImage(media.file), 'post')
   // La miniature choisie dans le formulaire n'était pas envoyée à la création.
-  if (media.thumbnail instanceof File) formData.append('thumbnail', await optimizeImage(media.thumbnail))
+  const thumbnail = media.thumbnail instanceof File ? await optimizeImage(media.thumbnail) : await videoPoster(media.file)
+  if (thumbnail) formData.append('thumbnail', thumbnail)
   return api.post('/admin/media', formData).then((response) => normalizeMedia(unwrap(response.data)))
 }
 export const updateMedia = async (id, media) => {
@@ -534,7 +535,8 @@ export const updateMedia = async (id, media) => {
   const fields = serializeMedia(media)
   if (media.file instanceof File || media.thumbnail instanceof File) {
     const formData = fileFormData(fields, 'file', await optimizeImage(media.file), 'put')
-    if (media.thumbnail instanceof File) formData.append('thumbnail', await optimizeImage(media.thumbnail))
+    const thumbnail = media.thumbnail instanceof File ? await optimizeImage(media.thumbnail) : await videoPoster(media.file)
+    if (thumbnail) formData.append('thumbnail', thumbnail)
     return api.post(`/admin/media/${id}`, formData).then((response) => normalizeMedia(unwrap(response.data)))
   }
   return api.put(`/admin/media/${id}`, fields).then((response) => normalizeMedia(unwrap(response.data)))

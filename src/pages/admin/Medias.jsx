@@ -36,6 +36,7 @@ export default function Medias() {
   const [index, setIndex] = useState(null)
   const [authorizedUrls, setAuthorizedUrls] = useState({})
   const [videoAsset, setVideoAsset] = useState(null)
+  const [fullImage, setFullImage] = useState(null)
   const { register, control, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm({ defaultValues: EMPTY_MEDIA })
   const initialLoad = useRef(true)
   const isEditing = Boolean(editing && editing !== 'new')
@@ -67,7 +68,7 @@ export default function Medias() {
     }
     let active = true
     const urls = []
-    Promise.all(data.filter((media) => media.mime_type?.startsWith('image/')).map(async (media) => {
+    Promise.all(data.filter((media) => media.mime_type?.startsWith('image/') || media.thumbnail_url).map(async (media) => {
       const blob = await getMediaFile(media.id, Boolean(media.thumbnail_url))
       const url = URL.createObjectURL(blob)
       urls.push(url)
@@ -89,6 +90,7 @@ export default function Medias() {
   const items = useMemo(() => visibleItems.map((media) => ({
     ...media,
     src: authorizedUrls[media.id] || media.src,
+    fullSrc: media.id === lightboxItems[index]?.id && fullImage?.id === media.id ? fullImage.url : null,
     videoSrc: media.id === lightboxItems[index]?.id && videoAsset?.id === media.id ? videoAsset.url : media.videoSrc,
   })), [authorizedUrls, data, index, lightboxItems, videoAsset, visibleItems])
   const visualItems = useMemo(() => items.filter((media) => media.type !== 'document'), [items])
@@ -104,6 +106,23 @@ export default function Medias() {
       if (active) setVideoAsset({ id: selected.id, url })
       else URL.revokeObjectURL(url)
     }).catch((requestError) => toast.error(`Impossible de charger la vidéo : ${requestError.message}`))
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [index, lightboxItems])
+
+  useEffect(() => {
+    if (index === null || IS_DEMO) return undefined
+    const selected = lightboxItems[index]
+    if (!selected || selected.type === 'video' || !selected.mime_type?.startsWith('image/')) return undefined
+    let active = true
+    let url
+    getMediaFile(selected.id).then((blob) => {
+      url = URL.createObjectURL(blob)
+      if (active) setFullImage({ id: selected.id, url })
+      else URL.revokeObjectURL(url)
+    }).catch((requestError) => toast.error(`Impossible de charger l’image : ${requestError.message}`))
     return () => {
       active = false
       if (url) URL.revokeObjectURL(url)
