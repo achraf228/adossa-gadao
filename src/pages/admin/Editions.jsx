@@ -368,8 +368,49 @@ export default function Editions() {
                 })} />
               </div>
 
+              <section className="grid gap-4 border-t border-sand pt-5" aria-labelledby="edition-files-title">
+                <div>
+                  <h3 id="edition-files-title" className="text-2xl">Affiche et communiqué</h3>
+                  <p className="mt-1 text-sm text-bark/70">L’affiche s’affiche en grand sur le site. Les informations ci-dessous s’ouvrent par-dessus, au clic.</p>
+                </div>
+              <div>
+                <PhotoUpload
+                  label="Affiche officielle"
+                  types={POSTER_TYPES}
+                  maxMb={10}
+                  hint="JPG, PNG, WEBP ou PDF · 10 Mo max"
+                  value={watch('poster')}
+                  onChange={(file) => setValue('poster', file, { shouldDirty: true })}
+                  error={errors.poster?.message}
+                />
+                {!watch('poster') && selectedEdition?.posterUrl && (
+                  selectedEdition.status === 'draft'
+                    ? <p className="mt-2 text-sm text-bark/60">Affiche enregistrée; elle sera accessible au public après publication.</p>
+                    : <StoredFile url={selectedEdition.posterUrl} label="L’affiche" linkText="Télécharger l’affiche actuelle" isImage={!selectedEdition.posterIsDocument} />
+                )}
+              </div>
+
+              <div>
+                <PhotoUpload
+                  label="Communiqué officiel (PDF)"
+                  types={['application/pdf']}
+                  maxMb={10}
+                  hint="PDF · 10 Mo max"
+                  value={watch('officialAnnouncementFile')}
+                  onChange={(file) => setValue('officialAnnouncementFile', file, { shouldDirty: true })}
+                  error={errors.officialAnnouncementFile?.message}
+                />
+                {!watch('officialAnnouncementFile') && selectedEdition?.officialAnnouncementUrl && (
+                  selectedEdition.status === 'draft'
+                    ? <p className="mt-2 text-sm text-bark/60">Communiqué enregistré; il sera accessible au public après publication.</p>
+                    : <StoredFile url={selectedEdition.officialAnnouncementUrl} label="Le communiqué" linkText="Télécharger le communiqué actuel" isImage={false} />
+                )}
+              </div>
+              </section>
+
               <section className="grid gap-4 border-t border-sand pt-5" aria-labelledby="edition-details-title">
-                <h3 id="edition-details-title" className="text-2xl">Informations publiques</h3>
+                <h3 id="edition-details-title" className="text-2xl">Informations de l’édition</h3>
+                <p className="-mt-2 text-sm text-bark/70">Chaque champ rempli devient un bouton sur l’affiche (Lieu, Accès et transport, Hébergement, Organisation). Un champ vide n’apparaît pas.</p>
                 <FormInput as="textarea" label="Lieu" error={errors.venue?.message} {...register('venue', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
                 <FormInput as="textarea" label="Accès et transport" error={errors.accessTransport?.message} {...register('accessTransport', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
                 <FormInput as="textarea" label="Hébergement" error={errors.accommodation?.message} {...register('accommodation', { maxLength: { value: 5000, message: '5 000 caractères maximum.' } })} />
@@ -426,41 +467,7 @@ export default function Editions() {
                 {errors.program?.message && <p role="alert" className="text-sm text-wine">{errors.program.message}</p>}
               </section>
 
-              <div>
-                <PhotoUpload
-                  label="Affiche officielle"
-                  types={POSTER_TYPES}
-                  maxMb={10}
-                  hint="JPG, PNG, WEBP ou PDF · 10 Mo max"
-                  value={watch('poster')}
-                  onChange={(file) => setValue('poster', file, { shouldDirty: true })}
-                  error={errors.poster?.message}
-                />
-                {!watch('poster') && selectedEdition?.posterUrl && (
-                  selectedEdition.status === 'draft'
-                    ? <p className="mt-2 text-sm text-bark/60">Affiche enregistrée; elle sera accessible au public après publication.</p>
-                    : <StoredFile url={selectedEdition.posterUrl} label="L’affiche" linkText="Télécharger l’affiche actuelle" isImage={!selectedEdition.posterIsDocument} />
-                )}
-              </div>
-
-              <div>
-                <PhotoUpload
-                  label="Communiqué officiel (PDF)"
-                  types={['application/pdf']}
-                  maxMb={10}
-                  hint="PDF · 10 Mo max"
-                  value={watch('officialAnnouncementFile')}
-                  onChange={(file) => setValue('officialAnnouncementFile', file, { shouldDirty: true })}
-                  error={errors.officialAnnouncementFile?.message}
-                />
-                {!watch('officialAnnouncementFile') && selectedEdition?.officialAnnouncementUrl && (
-                  selectedEdition.status === 'draft'
-                    ? <p className="mt-2 text-sm text-bark/60">Communiqué enregistré; il sera accessible au public après publication.</p>
-                    : <StoredFile url={selectedEdition.officialAnnouncementUrl} label="Le communiqué" linkText="Télécharger le communiqué actuel" isImage={false} />
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-3 border-t border-sand pt-5">
+              <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 bg-white/95 px-5 py-4 shadow-[0_-10px_18px_-14px_rgba(43,23,12,0.45)] backdrop-blur sm:-mx-7 sm:px-7">
                 <Button loading={isSubmitting} onClick={submitDraft}>Enregistrer</Button>
                 {!creating && selected.status !== 'published' && (
                   <Button variant="dark" loading={isSubmitting} onClick={handleSubmit((values) => setConfirm({ type: 'status', status: 'published', values }))}>Publier</Button>
@@ -471,6 +478,15 @@ export default function Editions() {
                 {!creating && selected.status === 'draft' && (
                   <Button variant="danger" icon={Trash2} onClick={() => setConfirm({ type: 'delete-edition', edition: selectedEdition })}>Supprimer le brouillon</Button>
                 )}
+                <p className="basis-full text-xs text-bark/65">
+                  {creating
+                    ? 'Enregistrez d’abord en brouillon. Vous pourrez ensuite publier l’édition.'
+                    : selected.status === 'draft'
+                      ? 'Brouillon : l’édition n’est pas visible sur le site. Cliquez sur Publier quand tout est prêt (dates de début et de fin obligatoires).'
+                      : selected.status === 'published'
+                        ? 'Publiée : visible sur la page Édition du site. Enregistrez pour mettre à jour les informations.'
+                        : 'Archivée : n’apparaît plus comme édition en cours.'}
+                </p>
               </div>
             </form>
           )}

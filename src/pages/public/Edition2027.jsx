@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { CalendarPlus, Download, MapPin, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import HeroSection from '../../components/layout/HeroSection'
 import Countdown from '../../components/cards/Countdown'
+import EditionFiche from '../../components/edition/EditionFiche'
 import Button from '../../components/common/Button'
 import Card from '../../components/common/Card'
 import SectionTitle from '../../components/common/SectionTitle'
-import ImagePlaceholder from '../../components/common/ImagePlaceholder'
 import Pattern from '../../components/common/Pattern'
 import Reveal from '../../components/animations/Reveal'
 import { EDITION_DATES, PROGRAM_2027 } from '../../data/editions'
@@ -58,22 +57,6 @@ function formatDay(date) {
   return label.charAt(0).toLocaleUpperCase('fr-FR') + label.slice(1)
 }
 
-/** Affiche en entier (sans recadrage). Si le fichier n'est plus sur le serveur, on le dit au lieu d'afficher une image cassée. */
-function PosterPreview({ src }) {
-  const [failed, setFailed] = useState(false)
-  if (failed) return <div className="grid h-full place-items-center bg-white p-4 text-center text-sm text-bark/70">L’affiche n’est pas disponible pour le moment.</div>
-  return (
-    <a href={src} target="_blank" rel="noreferrer" aria-label="Ouvrir l’affiche en grand" className="block h-full">
-      <img src={src} alt="Affiche officielle" loading="lazy" onError={() => setFailed(true)} className="h-full w-full bg-white object-contain" />
-    </a>
-  )
-}
-
-function downloadUrl(url) {
-  if (!url) return ''
-  return `${url}${url.includes('?') ? '&' : '?'}download=1`
-}
-
 export default function Edition2027() {
   usePageTitle('Édition 2027', 'Programme, compte à rebours et informations officielles de l’édition en cours d’Adossa-Gadao.')
   const [result, setResult] = useState({ loading: true, edition: null, error: null })
@@ -97,15 +80,6 @@ export default function Edition2027() {
   const period = edition?.startDate && edition?.endDate
     ? `${formatDay(edition.startDate)} – ${formatDay(edition.endDate)}`
     : ''
-  const practicalInfo = [
-    ['Lieu', edition?.venue],
-    ['Accès et transport', edition?.accessTransport],
-    ['Hébergement', edition?.accommodation],
-  ].filter(([, value]) => typeof value === 'string' && value.trim())
-  const hasOrganization = Boolean(edition?.organization?.trim() || edition?.contact?.trim())
-  const hasInformation = Boolean(
-    edition?.officialAnnouncementUrl || edition?.posterUrl || practicalInfo.length || hasOrganization,
-  )
 
   const addToCalendar = () => {
     if (!edition?.startDate || !edition?.endDate) {
@@ -156,6 +130,10 @@ export default function Edition2027() {
         </section>
       )}
 
+      {edition && (
+        <EditionFiche edition={edition} period={period} hasProgram={program.length > 0} onAddToCalendar={addToCalendar} />
+      )}
+
       {edition && program.length > 0 && (
         <section id="programme" className="scroll-mt-20 bg-cream py-16 sm:py-20" aria-labelledby="prog">
           <div className="container-x">
@@ -196,72 +174,6 @@ export default function Edition2027() {
         </section>
       )}
 
-      {edition && hasInformation && (
-        <section className="bg-sand/50 py-16 sm:py-20" aria-labelledby="infos">
-          <div className="container-x">
-            <SectionTitle id="infos" title="Informations" />
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {edition.officialAnnouncementUrl && (
-                <Reveal>
-                  <Card accent hover={false} className="flex h-full flex-col p-6">
-                    <h3 className="text-2xl">Communiqué officiel</h3>
-                    <p className="mt-3 flex-1 text-sm text-bark/70">Document PDF publié par le comité d’organisation.</p>
-                    <Button className="mt-5 w-full" icon={Download} href={downloadUrl(edition.officialAnnouncementUrl)} target="_blank" rel="noreferrer">
-                      Télécharger le communiqué
-                    </Button>
-                  </Card>
-                </Reveal>
-              )}
-
-              {edition.posterUrl && (
-                <Reveal>
-                  <Card accent hover={false} className="flex h-full flex-col p-6">
-                    <h3 className="text-2xl">Affiche officielle</h3>
-                    <div className="mt-4 aspect-[3/4] max-h-[28rem] w-full overflow-hidden bg-sand/40">
-                      {edition.posterIsDocument
-                        ? <div className="grid h-full place-items-center bg-white text-lg font-bold text-bark">Affiche au format PDF</div>
-                        : edition.posterUrl.startsWith('http') ? <PosterPreview src={edition.posterUrl} /> : <ImagePlaceholder src={edition.posterUrl} kind="poster" tone="brown" label="Affiche officielle" />}
-                    </div>
-                    <Button className="mt-5 w-full" icon={Download} href={downloadUrl(edition.posterUrl)} target="_blank" rel="noreferrer">
-                      Télécharger l’affiche
-                    </Button>
-                  </Card>
-                </Reveal>
-              )}
-
-              {practicalInfo.length > 0 && (
-                <Reveal>
-                  <Card accent hover={false} className="flex h-full flex-col p-6">
-                    <h3 className="text-2xl">Infos pratiques</h3>
-                    <dl className="mt-4 grid flex-1 content-start gap-4 text-sm">
-                      {practicalInfo.map(([label, value]) => (
-                        <div key={label} className="flex items-start gap-3 border-b border-sand pb-3">
-                          <MapPin size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden />
-                          <div><dt className="font-bold">{label}</dt><dd className="mt-1 whitespace-pre-line">{value}</dd></div>
-                        </div>
-                      ))}
-                    </dl>
-                    {edition.startDate && edition.endDate && (
-                      <Button className="mt-5 w-full" variant="dark" icon={CalendarPlus} onClick={addToCalendar}>Ajouter à mon agenda</Button>
-                    )}
-                  </Card>
-                </Reveal>
-              )}
-
-              {hasOrganization && (
-                <Reveal>
-                  <Card accent hover={false} className="h-full p-6">
-                    <h3 className="text-2xl">Organisation</h3>
-                    <Users className="mt-4 text-gold" size={28} />
-                    {edition.organization?.trim() && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">{edition.organization}</p>}
-                    {edition.contact?.trim() && <p className="mt-4 whitespace-pre-line text-sm"><b>Contact :</b> {edition.contact}</p>}
-                  </Card>
-                </Reveal>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
     </>
   )
 }
