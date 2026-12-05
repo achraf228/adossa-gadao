@@ -68,6 +68,29 @@ function formValues(edition) {
   }
 }
 
+/** Fichier déjà enregistré d'une édition publiée : aperçu + lien, ou alerte si le fichier a disparu du serveur. */
+function StoredFile({ url, label, linkText, isImage }) {
+  const [state, setState] = useState('checking')
+  useEffect(() => {
+    let active = true
+    setState('checking')
+    fetch(url, { method: 'HEAD' })
+      .then((response) => active && setState(response.ok ? 'ok' : 'missing'))
+      .catch(() => active && setState('ok'))
+    return () => { active = false }
+  }, [url])
+
+  if (state === 'missing') {
+    return <p role="alert" className="mt-2 text-sm font-bold text-wine">{label} : le fichier n’est plus sur le serveur. Importez-le à nouveau, puis enregistrez.</p>
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-4">
+      {isImage && state === 'ok' && <img src={url} alt={`${label} actuelle`} className="h-28 w-auto border border-sand bg-white object-contain" />}
+      <a className="text-sm font-bold text-wine underline" href={`${url}?download=1`} target="_blank" rel="noreferrer">{linkText}</a>
+    </div>
+  )
+}
+
 function ProgramEventModal({ day, event, onClose, onSaved }) {
   const {
     register,
@@ -416,7 +439,7 @@ export default function Editions() {
                 {!watch('poster') && selectedEdition?.posterUrl && (
                   selectedEdition.status === 'draft'
                     ? <p className="mt-2 text-sm text-bark/60">Affiche enregistrée; elle sera accessible au public après publication.</p>
-                    : <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={`${selectedEdition.posterUrl}?download=1`} target="_blank" rel="noreferrer">Télécharger l’affiche actuelle</a></p>
+                    : <StoredFile url={selectedEdition.posterUrl} label="L’affiche" linkText="Télécharger l’affiche actuelle" isImage={!selectedEdition.posterIsDocument} />
                 )}
               </div>
 
@@ -433,7 +456,7 @@ export default function Editions() {
                 {!watch('officialAnnouncementFile') && selectedEdition?.officialAnnouncementUrl && (
                   selectedEdition.status === 'draft'
                     ? <p className="mt-2 text-sm text-bark/60">Communiqué enregistré; il sera accessible au public après publication.</p>
-                    : <p className="mt-2 text-sm"><a className="font-bold text-wine underline" href={`${selectedEdition.officialAnnouncementUrl}?download=1`} target="_blank" rel="noreferrer">Télécharger le communiqué actuel</a></p>
+                    : <StoredFile url={selectedEdition.officialAnnouncementUrl} label="Le communiqué" linkText="Télécharger le communiqué actuel" isImage={false} />
                 )}
               </div>
 

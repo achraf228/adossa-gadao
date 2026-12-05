@@ -58,6 +58,17 @@ function formatDay(date) {
   return label.charAt(0).toLocaleUpperCase('fr-FR') + label.slice(1)
 }
 
+/** Affiche en entier (sans recadrage). Si le fichier n'est plus sur le serveur, on le dit au lieu d'afficher une image cassée. */
+function PosterPreview({ src }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <div className="grid h-full place-items-center bg-white p-4 text-center text-sm text-bark/70">L’affiche n’est pas disponible pour le moment.</div>
+  return (
+    <a href={src} target="_blank" rel="noreferrer" aria-label="Ouvrir l’affiche en grand" className="block h-full">
+      <img src={src} alt="Affiche officielle" loading="lazy" onError={() => setFailed(true)} className="h-full w-full bg-white object-contain" />
+    </a>
+  )
+}
+
 function downloadUrl(url) {
   if (!url) return ''
   return `${url}${url.includes('?') ? '&' : '?'}download=1`
@@ -133,6 +144,18 @@ export default function Edition2027() {
         )}
       </HeroSection>
 
+      {edition && (edition.theme?.trim() || edition.description?.trim()) && (
+        <section className="bg-cream pt-16 sm:pt-20" aria-labelledby="presentation">
+          <div className="container-x max-w-3xl">
+            <Reveal>
+              <h2 id="presentation" className="text-4xl sm:text-5xl">{edition.theme?.trim() || 'Présentation'}</h2>
+              {edition.description?.trim() && <p className="mt-5 whitespace-pre-line text-lg leading-relaxed text-bark/85">{edition.description}</p>}
+              {period && <p className="mt-5 font-bold text-brown">{period}</p>}
+            </Reveal>
+          </div>
+        </section>
+      )}
+
       {edition && program.length > 0 && (
         <section id="programme" className="scroll-mt-20 bg-cream py-16 sm:py-20" aria-labelledby="prog">
           <div className="container-x">
@@ -194,10 +217,10 @@ export default function Edition2027() {
                 <Reveal>
                   <Card accent hover={false} className="flex h-full flex-col p-6">
                     <h3 className="text-2xl">Affiche officielle</h3>
-                    <div className="mt-4 aspect-[3/4] max-h-72 w-full overflow-hidden">
+                    <div className="mt-4 aspect-[3/4] max-h-[28rem] w-full overflow-hidden bg-sand/40">
                       {edition.posterIsDocument
                         ? <div className="grid h-full place-items-center bg-white text-lg font-bold text-bark">Affiche au format PDF</div>
-                        : <ImagePlaceholder src={edition.posterUrl} kind="poster" tone="brown" label="Affiche officielle" />}
+                        : edition.posterUrl.startsWith('http') ? <PosterPreview src={edition.posterUrl} /> : <ImagePlaceholder src={edition.posterUrl} kind="poster" tone="brown" label="Affiche officielle" />}
                     </div>
                     <Button className="mt-5 w-full" icon={Download} href={downloadUrl(edition.posterUrl)} target="_blank" rel="noreferrer">
                       Télécharger l’affiche
